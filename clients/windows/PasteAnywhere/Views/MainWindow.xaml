@@ -154,7 +154,7 @@
                 </StackPanel>
             </DockPanel>
 
-            <TextBlock Text="在线用户" FontSize="12" FontWeight="Medium" Foreground="#7C899D" Margin="0,30,0,12" />
+            <TextBlock Text="信任域" FontSize="12" FontWeight="Medium" Foreground="#7C899D" Margin="0,30,0,12" />
             <Border Background="White" CornerRadius="18" BorderBrush="#E7ECF4" BorderThickness="1" Padding="12">
                 <ScrollViewer x:Name="UsersScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" PanningMode="HorizontalOnly" PreviewMouseWheel="ScrollUsers">
                     <ItemsControl x:Name="UsersList">

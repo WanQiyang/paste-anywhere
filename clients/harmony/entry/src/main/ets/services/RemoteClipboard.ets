@@ -61,7 +61,7 @@ export class RemoteClipboard {
     const self: RemoteUser = { id: settings.connection.user.id, name: settings.connection.user.name };
     const onlineCount = users.find((user: RemoteUser) => user.id === self.id)?.onlineDevices;
     AppStorage.setOrCreate('onlineDeviceCount', onlineCount === undefined ? -1 : onlineCount);
-    const others = users.filter((user: RemoteUser) => (user.onlineDevices || 0) > 0 && user.id !== self.id);
+    const others = users.filter((user: RemoteUser) => user.id !== self.id);
     others.sort((a: RemoteUser, b: RemoteUser) => {
       const left = a.name.toLowerCase(); const right = b.name.toLowerCase();
       if (left !== right) { return left < right ? -1 : 1; }

@@ -266,7 +266,7 @@ public partial class MainWindow : Window
             (connected && count.HasValue ? $" ({count.Value} 台在线)" : "");
         var cards = new List<UserCard> { new(self, true) };
         if (connected)
-            cards.AddRange(users.Where(u => u.OnlineDevices > 0 && u.Id != self.Id)
+            cards.AddRange(users.Where(u => u.Id != self.Id)
                 .OrderBy(u => u.Name, StringComparer.OrdinalIgnoreCase).ThenBy(u => u.Name, StringComparer.Ordinal)
                 .Select(u => new UserCard(u, false)));
         UsersList.ItemsSource = cards;

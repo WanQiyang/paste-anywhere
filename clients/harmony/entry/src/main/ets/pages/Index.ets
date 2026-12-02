@@ -144,7 +144,7 @@ struct Index {
             .onClick(() => { void this.logout(); })
         }.width('100%').alignItems(VerticalAlign.Top)
 
-        Text('在线用户').fontSize(12).fontWeight(FontWeight.Medium).fontColor('#7C899D')
+        Text('信任域').fontSize(12).fontWeight(FontWeight.Medium).fontColor('#7C899D')
           .width('100%').margin({ top: this.compactLayout() ? 20 : 30, bottom: 12 })
         Scroll() {
           Row({ space: 8 }) {

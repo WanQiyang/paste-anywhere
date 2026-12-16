@@ -1,28 +1,31 @@
 # Paste Anywhere
 
-面向少量互相信任用户的在线剪贴板：Go 服务端、Windows WPF 客户端、HarmonyOS NEXT 原生客户端。支持纯文本、单张图片、同账号多设备同步和跨用户拖动发送。
+在 Windows 和 HarmonyOS NEXT 设备间同步纯文本和单张图片。服务端由你部署，适合个人或互相信任的小团队。
 
-## 使用
+**普通复制不会上传内容。** 同一服务器上的用户可以看到彼此的用户名和在线状态。上传的内容仅在本账号同步，拖给其他用户后，对方才会收到副本。
 
-1. 按 [部署说明](docs/deployment.md) 启动服务，用 `user create <用户名>` 获取配对码。
-2. 客户端填写服务器 HTTPS 地址、设备名和配对码。同一用户设备名不能重复。
-3. 两端点击“粘贴”上传当前系统剪贴板；Windows 也可按 `Ctrl+Win+Alt+C`，鸿蒙也可从其他应用分享文本或单图。
-4. 查看最近 5 条内容，点击卡片预览文本或图片，再选择复制（Windows 还可下载，鸿蒙还可分享）。拖到“信任域”的用户卡片可发送，接收方离线时也可发送。长文本可滚动，图片等比显示。普通复制本身不上传。
+## 开始使用
 
-Windows 默认在收到在线更新时自动写入系统剪贴板，启动/重连不会覆盖本地内容；可在设置中关闭自动覆盖。上传成功、应用写入系统剪贴板成功默认显示 Windows 原生通知，可分别关闭。鸿蒙前台实时同步，可配置 Push Kit 接收前后台系统通知，点击通知打开在线剪贴板；点击系统“粘贴”按钮临时授权读取。登出和清空均需确认；清空不修改系统剪贴板。
+1. 按[部署说明](docs/deployment.md)启动服务，执行 `user create Alice` 获取配对码。已有账号可直接向管理员索取服务器地址和配对码。
+2. 安装客户端，填写服务器 HTTPS 地址、设备名和配对码。同一账号的设备共用配对码，设备名不能重复，只能用英文字母和数字。
+3. 复制文本或图片，在客户端点击“粘贴”上传。在另一台设备上点击卡片预览，再点“复制”。
 
-## 安装与构建
+| 客户端 | 安装 | 上传和接收 |
+| --- | --- | --- |
+| [Windows 便携版](docs/windows-release.md) | 解压 ZIP，运行 `PasteAnywhere.exe` | 按 `Ctrl+Win+Alt+C` 上传。默认自动将在线收到的新内容写入系统剪贴板，可在托盘设置中关闭。启动和重连时不会覆盖本地内容。 |
+| HarmonyOS NEXT | 需要 API 26。下载的未签名 HAP 需[自行签名](docs/development.md#鸿蒙真机调试)后安装 | 也可从其他应用分享文本或单图。前台实时同步，只有点击“复制”才写入系统剪贴板。可选配 [Push Kit](docs/deployment.md#push-kit可选) 接收通知。 |
 
-- Windows：解压运行 `PasteAnywhere.exe`，精简包需 .NET 10 Windows Desktop Runtime x64。详见 [Windows 使用](docs/windows-release.md)。
-- HarmonyOS NEXT：API 26；HAP 需本机签名，安装设备范围由签名 Profile 决定。
-- 源码构建：见 [开发指南](docs/development.md)。版本以 `VERSION` 为准；完成打包后分发包及 SHA-256 校验文件位于 `dist/`。
+## 管理内容
 
-## 仓库
+- **预览**：主界面显示最近 5 条。Windows 可下载到本地，鸿蒙可分享给其他应用。
+- **发送**：将卡片拖到“信任域”中的用户名上。对方离线也能发送。
+- **清空**：删除本账号的全部在线记录，包括界面未显示的历史。系统剪贴板和已发给其他用户的副本不受影响。
+- **登出**：撤销当前设备的凭证，释放设备名。
 
-- `server/`、`clients/windows/`、`clients/harmony/`：三端源码。
-- `deploy/`、`scripts/`：部署与构建工具。
-- `build/`、`dist/`、`data/local/`：编译、分发、本地运行数据，不提交。
-- [协议](docs/protocol.md)：HTTP、WebSocket、数据生命周期。
-- [Privacy Policy (English)](docs/privacy-policy.md)
-- [验收清单](docs/validation.md)：当前功能的人工检查项。
-- [开发基线](PROJECT_PLAN.md)：功能约定与增量开发约束。
+服务端默认每个账号保留最近 20 条，最长 7 天。文本上限为 1 MiB，图片上限为 16 MiB、4000 万像素。
+
+## 项目文档
+
+- [设计约定](PROJECT_PLAN.md) · [同步协议](docs/protocol.md) · [部署与管理](docs/deployment.md)
+- [开发与联调](docs/development.md) · [打包与上架](docs/release.md) · [验收清单](docs/validation.md)
+- [鸿蒙隐私政策（HTML 源文件）](clients/harmony/entry/src/main/resources/rawfile/privacy-policy/index.html) · [Privacy Policy](docs/privacy-policy.md)

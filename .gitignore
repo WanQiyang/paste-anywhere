@@ -1,15 +1,15 @@
 # Local state, credentials and build outputs
 .vs/
 .idea/
-**/bin/
-**/obj/
-**/build/
-**/.hvigor/
-**/oh_modules/
-**/node_modules/
-**/local.properties
-**/build-profile.local.json5
-/build/
+bin/
+obj/
+build/
+.hvigor/
+oh_modules/
+node_modules/
+local.properties
+build-profile.local.json5
+backups/
 data/
 secrets/
 dist/
@@ -29,7 +29,8 @@ dist/
 *service-account*.json
 huawei-push*.json
 *.hap
-*.ipa
+*.app
+*.msix
 .env
 .env.*
 !.env.example

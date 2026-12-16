@@ -9,6 +9,7 @@ param(
     [string]$OutputDirectory = "$PSScriptRoot/../dist"
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/checksums.ps1"
 $root = Split-Path $PSScriptRoot -Parent
 if (!$MakeAppx) {
     $MakeAppx = (Get-Command makeappx.exe -CommandType Application -ErrorAction SilentlyContinue).Source
@@ -67,8 +68,7 @@ try {
     New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
     $archive = Join-Path $OutputDirectory $name
     Move-Item -LiteralPath $package -Destination $archive -Force
-    $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-    "$hash  $name" | Set-Content -LiteralPath "$archive.sha256" -Encoding utf8NoBOM
+    Write-PackageChecksum $archive
     Write-Host "Microsoft Store package: $archive"
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force

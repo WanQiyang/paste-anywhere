@@ -1,6 +1,6 @@
 package storage
 
-import "database/sql"
+import "time"
 
 type PushTarget struct {
 	DeviceID string
@@ -48,14 +48,13 @@ func (s *Store) PushTargets(userID, skipDeviceID string) ([]PushTarget, error) {
 
 // Recheck queued work against current ownership and entry lifetime before sending.
 func (s *Store) PushPending(target PushTarget, userID, entryID string) (bool, error) {
-	if _, err := s.Entry(userID, entryID); err != nil {
-		if err == sql.ErrNoRows {
-			return false, nil
-		}
-		return false, err
-	}
 	var exists bool
-	err := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM push_tokens p JOIN devices d ON d.id=p.device_id WHERE p.device_id=? AND p.token=? AND d.user_id=?)", target.DeviceID, target.Token, userID).Scan(&exists)
+	err := s.db.QueryRow(`SELECT EXISTS (
+		SELECT 1 FROM push_tokens p
+		JOIN devices d ON d.id=p.device_id
+		JOIN entries e ON e.user_id=d.user_id
+		WHERE p.device_id=? AND p.token=? AND d.user_id=? AND e.id=? AND e.created_at>=?
+	)`, target.DeviceID, target.Token, userID, entryID, time.Now().Add(-s.Retention).UnixMilli()).Scan(&exists)
 	return exists, err
 }
 

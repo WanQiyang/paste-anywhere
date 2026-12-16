@@ -3,6 +3,7 @@ param(
     [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = (Get-Content "$PSScriptRoot/../VERSION" -Raw).Trim()
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/checksums.ps1"
 $root = Split-Path $PSScriptRoot -Parent
 $stage = Join-Path $root "build/.staging/server-$([guid]::NewGuid().ToString('N'))"
 $binary = Join-Path $root "build/server/linux-$Architecture/paste-anywhere"
@@ -33,8 +34,7 @@ try {
     $archive = Join-Path $dist "$name.tar.gz"
     tar -czf $archive -C $stage $name
     if ($LASTEXITCODE -ne 0) { throw 'Server archive failed' }
-    $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-    "$hash  $([IO.Path]::GetFileName($archive))" | Set-Content "$archive.sha256" -Encoding utf8NoBOM
+    Write-PackageChecksum $archive
     Write-Host "Linux server package: $archive"
 } finally {
     Pop-Location

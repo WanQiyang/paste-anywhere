@@ -3,6 +3,7 @@ param(
     [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = (Get-Content "$PSScriptRoot/../VERSION" -Raw).Trim()
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/checksums.ps1"
 $root = Split-Path $PSScriptRoot -Parent
 Push-Location $root
 try {
@@ -16,6 +17,9 @@ try {
     if (@($versions | Where-Object { $_ -ne $Version }).Count -gt 0) {
         throw 'VERSION and all HarmonyOS version names must match before release'
     }
+    if (!(Test-Path 'clients/harmony/build-profile.local.json5' -PathType Leaf)) {
+        throw 'Full release requires clients/harmony/build-profile.local.json5. For an unsigned HAP run build-harmony.ps1.'
+    }
     & "$PSScriptRoot/clean-build.ps1" -IncludeOutputs
     & "$PSScriptRoot/check-server.ps1"
     & "$PSScriptRoot/check-windows.ps1"
@@ -23,12 +27,13 @@ try {
     & "$PSScriptRoot/package-server.ps1" -Version $Version
     & "$PSScriptRoot/package-windows.ps1" -Version $Version -FrameworkDependent
     & "$PSScriptRoot/package-harmony.ps1" -DevEcoHome $DevEcoHome -BuildMode release
-    foreach ($checksum in Get-ChildItem dist -Filter '*.sha256') {
-        $artifact = $checksum.FullName -replace '\.sha256$', ''
-        $expected = (Get-Content $checksum.FullName -Raw).Split(' ')[0]
-        if ((Get-FileHash $artifact -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
-            throw "Checksum mismatch: $artifact"
-        }
+    foreach ($artifact in @(
+        "paste-anywhere-$Version-linux-amd64.tar.gz"
+        "PasteAnywhere-$Version-win-x64-framework-dependent.zip"
+        "PasteAnywhere-$Version-harmony-release-signed.hap"
+        "PasteAnywhere-$Version-harmony-release-unsigned.hap"
+    )) {
+        Test-PackageChecksum (Join-Path $root "dist/$artifact")
     }
     Write-Host 'All builds and release packages completed. Checksums verified.'
 } finally {

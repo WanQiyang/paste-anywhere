@@ -4,6 +4,7 @@ param(
     [switch]$FrameworkDependent
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/checksums.ps1"
 $root = Split-Path $PSScriptRoot -Parent
 $dist = Join-Path $root 'dist'
 $flavor = if ($FrameworkDependent) { 'framework-dependent' } else { 'standalone' }
@@ -19,8 +20,7 @@ try {
     Copy-Item (Join-Path $root 'docs/windows-release.md') (Join-Path $folder 'README.md')
     $archive = Join-Path $dist "$name.zip"
     Compress-Archive -Path $folder -DestinationPath $archive -Force
-    $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-    "$hash  $([IO.Path]::GetFileName($archive))" | Set-Content "$archive.sha256" -Encoding utf8NoBOM
+    Write-PackageChecksum $archive
     Write-Host "Windows package: $archive"
 } finally {
     Pop-Location

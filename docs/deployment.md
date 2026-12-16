@@ -1,22 +1,27 @@
 # 服务端部署
 
-需要 Linux VPS、Docker Engine/Compose、指向 VPS 的域名和开放的 80/443 端口。上传对应架构的服务端包并解压，或使用源码仓库；以下命令均在包含 `deploy/` 的目录执行。
+在 Linux 主机安装 Docker Engine 和 Compose，将域名解析到该主机并开放 80、443 端口。解压对应架构的服务端包，或检出源码。以下命令均在 `deploy/` 的上级目录执行。
 
 ## 启动与配置
 
 ```sh
 cp deploy/.env.example deploy/.env
-# 填写 CLIPBOARD_DOMAIN、ACME_EMAIL
-docker compose --project-directory deploy -f deploy/compose.yaml up -d --build
-docker compose --project-directory deploy -f deploy/compose.yaml logs --tail=50 server caddy
 ```
 
-分发包使用预编译程序，源码仓库使用多阶段编译。Caddy 自动签发 HTTPS 证书并代理 HTTP/WebSocket；客户端填写 `https://你的域名`。8080 不对外发布。
+编辑 `deploy/.env`，填写域名和证书联系邮箱，再启动服务：
+
+```sh
+docker compose --project-directory deploy -f deploy/compose.yaml up -d --build
+docker compose --project-directory deploy -f deploy/compose.yaml logs --tail=50 server caddy
+curl https://你的域名/healthz
+```
+
+将 `你的域名` 换成实际域名。健康检查返回 `{"status":"ok"}` 后，客户端填写 `https://你的域名`。Caddy 自动申请证书并代理 HTTP 和 WebSocket，服务端 8080 端口仅供容器内部访问。
 
 | `.env` 配置 | 默认值 / 含义 |
 | --- | --- |
 | `CLIPBOARD_DOMAIN` | 必填，服务域名 |
-| `ACME_EMAIL` | 证书联系邮箱 |
+| `ACME_EMAIL` | 必填，证书联系邮箱 |
 | `HISTORY_LIMIT` / `RETENTION` | 20 条 / 168h |
 | `MAX_TEXT_BYTES` / `MAX_IMAGE_BYTES` | 1048576 / 16777216 |
 | `DISPLAY_TIMEZONE` | Asia/Shanghai，CLI 时间显示时区 |
@@ -25,13 +30,13 @@ docker compose --project-directory deploy -f deploy/compose.yaml logs --tail=50 
 
 ## 用户与设备
 
-容器设置 `PASTE_ANYWHERE_DB=/data/clipboard.db`，CLI 自动使用同一数据库。命令前缀为：
+创建第一个用户并保存输出中的 `invite` 配对码：
 
 ```sh
 docker compose --project-directory deploy -f deploy/compose.yaml exec server /paste-anywhere user create Alice
 ```
 
-将上例的 `user create Alice` 替换为所需操作：
+管理命令与服务共用容器中的 `/data/clipboard.db`。将上例末尾的 `user create Alice` 替换为下表中的命令。列表输出表格，其他操作返回 JSON。
 
 | 命令 | 行为 |
 | --- | --- |
@@ -44,18 +49,20 @@ docker compose --project-directory deploy -f deploy/compose.yaml exec server /pa
 
 用户名和设备名仅英文字母、数字，1–128 字符，区分大小写；设备名在用户内唯一。管理输出不展示内部 ID。配对码仅创建/重置时返回，服务端保存摘要。重置后的旧码及设备凭证失效，已连接 WebSocket 最迟在下一次凭证检查（每 20 秒）关闭。
 
+### 列表字段
+
 - 用户列：用户名、设备数、在线设备数、最近内容时间、创建时间。
 - 设备列：设备标识、平台、客户端版本、在线状态、最近 IP、最后活跃时间、配对时间。
 - 行按用户名、设备名先忽略大小写排序，再以大小写打破平局；数字按文本排序。
 - 时间如 `2026-11-13 18:30:00 (+8)`，支持 IANA 时区及夏令时；缺失信息为 `—`。最近内容时间只统计未过期保留内容。
-- 一个数据库对应一个服务进程。在线快照每秒更新，超过 10 秒未更新或正常停服后为“未知”，同设备多连接去重。最后活跃记录已鉴权请求及成功 WebSocket ping。
+- 在线快照每秒更新，超过 10 秒未更新或正常停服后为“未知”，同设备多连接去重。最后活跃时间取最近一次已鉴权请求或成功的 WebSocket ping。
 - 平台/版本由客户端上报。Compose 设置 `TRUST_PROXY=true`，Caddy 覆盖 `X-Real-IP` 为连接来源；直接运行默认使用 TCP 对端 IP，仅在可信代理覆盖该头时启用代理模式。
 
 直接运行 CLI 时可用 `--db` 或 `PASTE_ANYWHERE_DB` 指定数据库，用 `DISPLAY_TIMEZONE` 设置时区，`--help` 查看参数。
 
 ## 数据与进程
 
-只支持空数据库或当前结构 `user_version=3`，不迁移其他格式。SQLite、WAL/SHM 与附件目录均保存在 `paste-anywhere_clipboard_data` 持久卷；Caddy 证书单独持久化。
+一个数据库只运行一个服务进程。首次启动可使用空库；已有库须为 `user_version=3` 且必要表齐全。SQLite、WAL/SHM 与附件目录均保存在 `paste-anywhere_clipboard_data` 卷，Caddy 证书单独存放。
 
 使用 Compose `stop/start/restart` 管理容器，`up -d --build` 重建程序；`down` 保留数据，`down -v` 删除数据卷。
 

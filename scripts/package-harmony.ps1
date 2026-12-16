@@ -4,8 +4,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$localSigning = Test-Path (Join-Path $root 'clients/harmony/build-profile.local.json5')
-& (Join-Path $PSScriptRoot 'build-harmony.ps1') -DevEcoHome $DevEcoHome -BuildMode $BuildMode -UseLocalSigning:$localSigning
+. "$PSScriptRoot/checksums.ps1"
+& (Join-Path $PSScriptRoot 'build-harmony.ps1') -DevEcoHome $DevEcoHome -BuildMode $BuildMode -UseLocalSigning
 $output = Join-Path $root "build/harmony/$BuildMode"
 $signed = Join-Path $output 'entry-default-signed.hap'
 $unsigned = Join-Path $output 'entry-default-unsigned.hap'
@@ -20,8 +20,7 @@ foreach ($variant in @('signed', 'unsigned')) {
     $source = Join-Path $output "entry-default-$variant.hap"
     $destination = Join-Path $dist "PasteAnywhere-$version-harmony-$BuildMode-$variant.hap"
     Copy-Item $source $destination -Force
-    $hash = (Get-FileHash $destination -Algorithm SHA256).Hash.ToLowerInvariant()
-    "$hash  $([IO.Path]::GetFileName($destination))" | Set-Content "$destination.sha256" -Encoding utf8NoBOM
+    Write-PackageChecksum $destination
     Write-Host "HarmonyOS package: $destination"
 }
 Write-Host 'Install eligibility depends on the certificate/profile and authorized devices used to sign this HAP.'

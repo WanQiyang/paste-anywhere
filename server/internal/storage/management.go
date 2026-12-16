@@ -6,15 +6,15 @@ import (
 )
 
 type ManagedUser struct {
-	Name                    string
-	Devices, Online         int
+	Name                     string
+	Devices, Online          int
 	RecentContent, CreatedAt int64
 }
 
 type ManagedDevice struct {
 	User, Name, Platform, Version, IP string
-	Online                          bool
-	LastActive, CreatedAt            int64
+	Online                            bool
+	LastActive, CreatedAt             int64
 }
 
 func (s *Store) RecordActivity(id, platform, version, ip string) error {

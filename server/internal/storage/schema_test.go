@@ -11,6 +11,9 @@ import (
 func TestRejectUnsupportedDatabases(t *testing.T) {
 	for _, setup := range []string{
 		"CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT)",
+		"CREATE VIEW existing AS SELECT 1",
+		"CREATE TABLE sqliteX(id INTEGER)",
+		"CREATE TABLE users(id INTEGER); PRAGMA user_version=3",
 		"PRAGMA user_version=1",
 		"PRAGMA user_version=2",
 		"PRAGMA user_version=4",

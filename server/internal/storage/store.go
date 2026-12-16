@@ -286,7 +286,7 @@ func (s *Store) Cleanup() error {
 	if _, err = tx.Exec("DELETE FROM entries WHERE created_at<?", time.Now().Add(-s.Retention).UnixMilli()); err != nil {
 		return err
 	}
-	rows, err := tx.Query("SELECT id FROM blobs WHERE NOT EXISTS (SELECT 1 FROM entry_files WHERE blob_id=blobs.id)")
+	rows, err := tx.Query("DELETE FROM blobs WHERE NOT EXISTS (SELECT 1 FROM entry_files WHERE blob_id=blobs.id) RETURNING id")
 	if err != nil {
 		return err
 	}
@@ -299,12 +299,10 @@ func (s *Store) Cleanup() error {
 		}
 		ids = append(ids, id)
 	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
+	if err = rows.Close(); err != nil {
 		return err
 	}
-	if _, err = tx.Exec("DELETE FROM blobs WHERE NOT EXISTS (SELECT 1 FROM entry_files WHERE blob_id=blobs.id)"); err != nil {
+	if err = rows.Err(); err != nil {
 		return err
 	}
 	if err = tx.Commit(); err != nil {

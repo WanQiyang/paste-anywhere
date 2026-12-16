@@ -19,7 +19,7 @@ func TestImageReferenceCleanupAndRollback(t *testing.T) {
 	u, invite, _ := s.CreateUser("sender")
 	other, _, _ := s.CreateUser("receiver")
 	d, _, _, _ := s.Connect(invite, "phone")
-	e, err := s.CreateImage(d, []byte("image bytes"), Attachment{Name: "image.png", MIME: "image/png", Width: 1, Height: 1})
+	e, err := s.CreateAttachment(d, []byte("image bytes"), Attachment{Name: "image.png", MIME: "image/png", Width: 1, Height: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,12 +33,12 @@ func TestImageReferenceCleanupAndRollback(t *testing.T) {
 	if err = s.Cleanup(); err != nil {
 		t.Fatal(err)
 	}
-	f, _, err := s.OpenImage(other.ID, forwarded.ID)
+	_, f, err := s.OpenContent(other.ID, forwarded.ID)
 	if err != nil {
 		t.Fatal("recipient's reference was deleted", err)
 	}
 	f.Close()
-	if _, _, err = s.OpenImage(u.ID, e.ID); !errors.Is(err, sql.ErrNoRows) {
+	if _, _, err = s.OpenContent(u.ID, e.ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("pruned entry still accessible", err)
 	}
 	path := filepath.Join(s.files, e.Attachment.ID)
@@ -51,7 +51,7 @@ func TestImageReferenceCleanupAndRollback(t *testing.T) {
 	if _, err = os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("unreferenced attachment file remains", err)
 	}
-	if _, err = s.CreateImage(Device{ID: "revoked", UserID: u.ID}, []byte("orphan"), Attachment{}); err == nil {
+	if _, err = s.CreateAttachment(Device{ID: "revoked", UserID: u.ID}, []byte("orphan"), Attachment{}); err == nil {
 		t.Fatal("revoked device created image")
 	}
 	files, err := os.ReadDir(s.files)

@@ -8,7 +8,7 @@
   <Properties>
     <DisplayName>Paste Anywhere</DisplayName>
     <PublisherDisplayName></PublisherDisplayName>
-    <Description>在受信任设备之间同步文本和图片剪贴板。</Description>
+    <Description>在受信任设备之间同步文本、图片和文件。</Description>
     <Logo>StoreAssets\StoreLogo.png</Logo>
   </Properties>
   <Dependencies>
@@ -20,7 +20,7 @@
   <Applications>
     <Application Id="PasteAnywhere" Executable="PasteAnywhere.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements DisplayName="Paste Anywhere"
-                          Description="在受信任设备之间同步文本和图片剪贴板。"
+                          Description="在受信任设备之间同步文本、图片和文件。"
                           Square150x150Logo="StoreAssets\Square150x150Logo.png"
                           Square44x44Logo="StoreAssets\Square44x44Logo.png"
                           BackgroundColor="transparent" />

@@ -62,12 +62,14 @@ func runCLI(args []string, out, errOut io.Writer) error {
 	}
 	db := f.String("db", defaultDB, "SQLite 数据库路径，必须与 serve 使用同一个文件")
 	listen, history, retention, maxText, maxImage := "127.0.0.1:8080", 20, 7*24*time.Hour, 1024*1024, 16*1024*1024
+	maxFile := 16 << 20
 	if command == "serve" {
 		f.StringVar(&listen, "listen", listen, "HTTP 监听地址，HTTPS 由反向代理处理")
 		f.IntVar(&history, "history", history, "每用户历史条目上限")
 		f.DurationVar(&retention, "retention", retention, "条目保留时间")
 		f.IntVar(&maxText, "max-text", maxText, "文本大小上限（字节）")
 		f.IntVar(&maxImage, "max-image", maxImage, "图片大小上限（字节）")
+		f.IntVar(&maxFile, "max-file", maxFile, "文件大小上限（字节）")
 	}
 	// Go's flag parser stops at the first positional argument; allow options
 	// before or after names while still rejecting unknown/missing options.
@@ -117,6 +119,9 @@ func runCLI(args []string, out, errOut io.Writer) error {
 	if maxText < 1 || maxText > 16*1024*1024 {
 		return fmt.Errorf("max-text 必须在 1–16777216 字节之间")
 	}
+	if maxFile < 1 || maxFile > 16<<20 {
+		return fmt.Errorf("max-file 必须在 1–16777216 字节之间")
+	}
 	if maxImage < 1 || maxImage > 64*1024*1024 {
 		return fmt.Errorf("max-image 必须在 1–67108864 字节之间")
 	}
@@ -128,7 +133,7 @@ func runCLI(args []string, out, errOut io.Writer) error {
 	encoder := json.NewEncoder(out)
 	switch command {
 	case "serve":
-		return serve(s, listen, maxText, maxImage)
+		return serve(s, listen, maxText, maxImage, maxFile)
 	case "user list":
 		return printManagement(out, s, false)
 	case "user create", "user reset":

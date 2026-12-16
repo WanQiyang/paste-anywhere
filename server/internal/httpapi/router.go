@@ -14,10 +14,13 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
@@ -35,18 +38,19 @@ type subscription struct {
 	overflow chan struct{}
 }
 type API struct {
-	TrustProxy bool
-	store      *storage.Store
-	maxText    int
-	maxImage   int
-	imageWork  chan struct{}
-	mu         sync.Mutex // serializes commits, publish, and subscription start; no offline replay
-	subs       map[*subscription]bool
-	pushQueue  chan pushJob
+	TrustProxy     bool
+	store          *storage.Store
+	maxText        int
+	maxImage       int
+	MaxFile        int
+	attachmentWork chan struct{}
+	mu             sync.Mutex // serializes commits, publish, and subscription start; no offline replay
+	subs           map[*subscription]bool
+	pushQueue      chan pushJob
 }
 
 func New(store *storage.Store, maxText int, maxImage int) *API {
-	return &API{store: store, maxText: maxText, maxImage: maxImage, imageWork: make(chan struct{}, 1), subs: map[*subscription]bool{}}
+	return &API{store: store, maxText: maxText, maxImage: maxImage, MaxFile: 16 << 20, attachmentWork: make(chan struct{}, 1), subs: map[*subscription]bool{}}
 }
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -274,19 +278,36 @@ func (a *API) listEntries(w http.ResponseWriter, r *http.Request, d storage.Devi
 	}
 	write(w, 200, e)
 }
+func validFilename(name string) bool {
+	if !utf8.ValidString(name) || len(name) > 255 || strings.TrimSpace(name) == "" || name == "." || name == ".." {
+		return false
+	}
+	return !strings.ContainsAny(name, `/\`) && strings.IndexFunc(name, func(c rune) bool {
+		return unicode.IsControl(c) || unicode.Is(unicode.Bidi_Control, c) || c == '\u2028' || c == '\u2029'
+	}) < 0
+}
+
 func (a *API) upload(w http.ResponseWriter, r *http.Request, d storage.Device) {
 	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil {
-		fail(w, 415, "Content-Type must be application/json, image/png or image/jpeg")
+		fail(w, 415, "unsupported Content-Type")
 		return
 	}
 	switch contentType {
+	case "application/octet-stream":
+		name, err := url.PathUnescape(r.Header.Get("X-Paste-Filename"))
+		if err != nil || !validFilename(name) {
+			fail(w, 400, "invalid filename")
+			return
+		}
+		a.uploadAttachment(w, r, d, contentType, name, a.MaxFile)
+		return
 	case "image/png", "image/jpeg":
-		a.uploadImage(w, r, d, contentType)
+		a.uploadAttachment(w, r, d, contentType, "", a.maxImage)
 		return
 	case "application/json":
 	default:
-		fail(w, 415, "Content-Type must be application/json, image/png or image/jpeg")
+		fail(w, 415, "unsupported Content-Type")
 		return
 	}
 	var input struct {
@@ -350,22 +371,32 @@ func (a *API) publish(userID, skipDeviceID string, event Event) {
 	}
 }
 
-func (a *API) uploadImage(w http.ResponseWriter, r *http.Request, d storage.Device, contentType string) {
+func (a *API) uploadAttachment(w http.ResponseWriter, r *http.Request, d storage.Device, contentType, filename string, limit int) {
+	if r.ContentLength > int64(limit) {
+		fail(w, 413, "attachment exceeds configured byte limit")
+		return
+	}
 	select {
-	case a.imageWork <- struct{}{}:
-		defer func() { <-a.imageWork }()
+	case a.attachmentWork <- struct{}{}:
+		defer func() { <-a.attachmentWork }()
 	case <-r.Context().Done():
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, int64(a.maxImage))
+	r.Body = http.MaxBytesReader(w, r.Body, int64(limit))
 	data, err := io.ReadAll(r.Body)
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			fail(w, 413, "image exceeds configured byte limit")
+			fail(w, 413, "attachment exceeds configured byte limit")
 		} else {
-			fail(w, 400, "could not read image")
+			fail(w, 400, "could not read attachment")
 		}
+		return
+	}
+	if filename != "" {
+		a.create(w, d, func() (storage.Entry, error) {
+			return a.store.CreateAttachment(d, data, storage.Attachment{Name: filename, MIME: contentType})
+		})
 		return
 	}
 	config, format, err := image.DecodeConfig(bytes.NewReader(data))
@@ -390,11 +421,11 @@ func (a *API) uploadImage(w http.ResponseWriter, r *http.Request, d storage.Devi
 		mime, name = "image/jpeg", "image.jpg"
 	}
 	attachment := storage.Attachment{Name: name, MIME: mime, Width: config.Width, Height: config.Height}
-	a.create(w, d, func() (storage.Entry, error) { return a.store.CreateImage(d, data, attachment) })
+	a.create(w, d, func() (storage.Entry, error) { return a.store.CreateAttachment(d, data, attachment) })
 }
 
 func (a *API) content(w http.ResponseWriter, r *http.Request, d storage.Device) {
-	entry, err := a.store.Entry(d.UserID, r.PathValue("id"))
+	entry, f, err := a.store.OpenContent(d.UserID, r.PathValue("id"))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			fail(w, 404, "entry not found")
@@ -403,27 +434,21 @@ func (a *API) content(w http.ResponseWriter, r *http.Request, d storage.Device) 
 		}
 		return
 	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if entry.Kind == "text" {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.Header().Set("Cache-Control", "private, no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
 		http.ServeContent(w, r, "clipboard.txt", time.UnixMilli(entry.CreatedAt), strings.NewReader(entry.Text))
 		return
 	}
-	f, attachment, err := a.store.OpenImage(d.UserID, r.PathValue("id"))
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			fail(w, 404, "image not found")
-		} else {
-			a.internal(w, err)
-		}
-		return
-	}
 	defer f.Close()
+	attachment := entry.Attachment
 	w.Header().Set("Content-Type", attachment.MIME)
-	w.Header().Set("Cache-Control", "private, no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Disposition", `inline; filename="`+attachment.Name+`"`)
+	if entry.Kind == "file" {
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": attachment.Name}))
+	} else {
+		w.Header().Set("Content-Disposition", `inline; filename="`+attachment.Name+`"`)
+	}
 	http.ServeContent(w, r, attachment.Name, time.Time{}, f)
 }
 func (a *API) events(w http.ResponseWriter, r *http.Request, d storage.Device) {

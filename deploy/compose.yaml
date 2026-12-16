@@ -21,6 +21,8 @@ services:
       - "${MAX_TEXT_BYTES:-1048576}"
       - -max-image
       - "${MAX_IMAGE_BYTES:-16777216}"
+      - -max-file
+      - "${MAX_FILE_BYTES:-16777216}"
     volumes:
       - clipboard_data:/data
     stop_grace_period: 15s

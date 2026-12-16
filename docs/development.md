@@ -47,7 +47,7 @@ dotnet run --project clients/windows/PasteAnywhere/PasteAnywhere.csproj -c Relea
 ## 鸿蒙真机调试
 
 1. 用 DevEco 打开 `clients/harmony`，为 `com.ribo.pasteanywhere` 配置证书和设备 Profile。将完整签名配置保存在本机 `build-profile.local.json5`，每个产品的 `signingConfig` 必须对应 `signingConfigs` 中的名称。提交的 `build-profile.json5` 保持空签名数组，产品不引用签名。
-2. 执行 `./scripts/build-harmony.ps1 -UseLocalSigning`。脚本临时合入本机签名，结束后恢复公共配置。手机开启开发者调试并授权电脑后，用 HDC 安装 `build/harmony/debug/entry-default-signed.hap`。也可在 DevEco 中签名运行。
+2. 执行 `./scripts/build-harmony.ps1 -UseLocalSigning`。如果本机默认使用发布签名，可追加 `-SigningConfig debug` 选用本机名为 `debug` 的调试签名。脚本临时合入本机签名，结束后恢复公共配置。手机开启开发者调试并授权电脑后，用 HDC 安装 `build/harmony/debug/entry-default-signed.hap`。也可在 DevEco 中签名运行。
 3. 执行 `hdc rport tcp:18080 tcp:18080`，手机使用与 Windows 相同的本地地址。连接公网服务时填写 HTTPS 域名。
 
 剪贴板读取使用系统 `PasteButton` 临时授权，按钮样式需符合安全组件约束，无需 `READ_PASTEBOARD` ACL。

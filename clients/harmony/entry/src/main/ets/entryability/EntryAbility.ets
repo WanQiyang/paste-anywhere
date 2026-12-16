@@ -28,7 +28,7 @@ export default class EntryAbility extends UIAbility {
 
   private async receive(want: Want): Promise<void> {
     await RemoteClipboard.init(this.context);
-    await ClipboardAccess.receive(this.context, want);
+    await ClipboardAccess.receive(want);
   }
 
   onForeground(): void {
@@ -46,7 +46,15 @@ export default class EntryAbility extends UIAbility {
       windowStage.loadContent('pages/Index', (error) => {
         if (error.code) {
           console.error(`Page load failed: ${error.code}, ${error.message}`);
+          return;
         }
+        try {
+          const main = windowStage.getMainWindowSync();
+          main.setWindowLayoutFullScreen(true).then(() => main.setWindowSystemBarProperties({
+            statusBarColor: '#00000000', navigationBarColor: '#00000000',
+            statusBarContentColor: '#FF34465F', navigationBarContentColor: '#FF34465F' }))
+            .catch(() => { console.warn('System bar appearance unavailable'); });
+        } catch (_) { console.warn('Window appearance unavailable'); }
       });
     } catch (error) {
       console.error(`Page load failed: ${error.message}`);

@@ -51,6 +51,7 @@ internal static class Program
 
     private static void CheckClipboard()
     {
+        static ClipboardContent Capture(DataObject data) => ClipboardContent.Capture(data, default).GetAwaiter().GetResult();
         var pixels = BitmapSource.Create(2, 1, 96, 96, PixelFormats.Bgra32, null,
             new byte[] { 20, 40, 60, 128, 0, 0, 0, 0 }, 8);
         var encoder = new PngBitmapEncoder();
@@ -65,7 +66,7 @@ internal static class Program
             using var stream = new MemoryStream(expected);
             stream.Position = 3;
             data.SetData(format, stream);
-            var captured = ClipboardContent.Read(data).Image!;
+            var captured = Capture(data).Image!;
             Check(captured.SequenceEqual(expected), "Original PNG must take precedence over transparent DIB");
             Check(stream.Position == 3, "Clipboard stream position must be preserved");
             var decoded = ClipboardContent.Decode(captured);
@@ -75,15 +76,25 @@ internal static class Program
             Check(actual[3] == 128 && actual[7] == 0, "Genuine alpha must be preserved");
         }
         var bitmap = new DataObject(); bitmap.SetImage(pixels);
-        Check(ClipboardContent.Decode(ClipboardContent.Read(bitmap).Image!).PixelWidth == 2, "Bitmap fallback");
+        Check(ClipboardContent.Decode(Capture(bitmap).Image!).PixelWidth == 2, "Bitmap fallback");
         var text = new DataObject(); text.SetText("中文\n hello ");
-        Check(ClipboardContent.Read(text).Text == "中文\n hello ", "Text snapshot");
+        Check(Capture(text).Text == "中文\n hello ", "Text snapshot");
         var file = Path.Combine(Path.GetTempPath(), $"paste-image-check-{Guid.NewGuid():N}.png");
         try
         {
             File.WriteAllBytes(file, expected);
             var data = new DataObject(); data.SetData(DataFormats.FileDrop, new[] { file });
-            Check(ClipboardContent.Read(data).Image!.SequenceEqual(expected), "PNG file byte preservation");
+            Check(Capture(data).Image!.SequenceEqual(expected), "PNG file byte preservation");
+        }
+        finally { File.Delete(file); }
+        file = Path.ChangeExtension(file, ".gif");
+        try
+        {
+            File.WriteAllBytes(file, []);
+            var data = new DataObject(); data.SetImage(pixels); data.SetData(DataFormats.FileDrop, new[] { file });
+            var snapshot = Capture(data);
+            Check(snapshot.FileBytes?.Length == 0 && snapshot.FileName == Path.GetFileName(file) && snapshot.Image == null,
+                "File beats thumbnail and preserves empty content and name");
         }
         finally { File.Delete(file); }
         Console.WriteLine("PASS: PNG priority/alpha/stream lifetime, bitmap/file/text clipboard snapshots (system clipboard untouched).");
@@ -151,6 +162,10 @@ internal static class Program
             mode = "ok";
             await api.DownloadImage(MakeEntry("4"), default);
             Check(requests == 8, "Canceled response must not be cached");
+            using var destination = new MemoryStream();
+            var file = new Entry("5", "u", "u", "d", "file", "", 0, new Attachment("a5", "文档.pdf", "application/octet-stream", 4, 0, 0), 4);
+            await api.DownloadAttachment(file, destination, default, progress);
+            Check(destination.ToArray().SequenceEqual(bytes) && progress.Values.Last() == (4, 4), "File stream integrity and progress");
             var cache = new ImageDownloadCache();
             for (var i = 0; i < 21; i++) cache.Put(i.ToString(), [1]);
             Check(cache.Get("0", 1) == null && cache.Get("20", 1) != null, "20-item eviction");

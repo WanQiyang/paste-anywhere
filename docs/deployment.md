@@ -24,6 +24,7 @@ curl https://你的域名/healthz
 | `ACME_EMAIL` | 必填，证书联系邮箱 |
 | `HISTORY_LIMIT` / `RETENTION` | 20 条 / 168h |
 | `MAX_TEXT_BYTES` / `MAX_IMAGE_BYTES` | 1048576 / 16777216 |
+| `MAX_FILE_BYTES` | 16777216，允许设置为 1–16777216 字节 |
 | `DISPLAY_TIMEZONE` | Asia/Shanghai，CLI 时间显示时区 |
 
 修改 `.env` 后执行 `up -d` 更新容器环境。客户端图片上限为 16 MiB，服务端像素上限为 4000 万。

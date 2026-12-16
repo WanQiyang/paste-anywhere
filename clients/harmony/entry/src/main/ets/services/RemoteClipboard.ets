@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { http, webSocket } from '@kit.NetworkKit';
 import { Connection, RemoteEntry, RemoteEvent, RemoteUser, Settings, PreparedContent, newer } from '../networking/RemoteTypes';
-import { ImageFiles } from '../platform/ImageFiles';
+import { Attachments, DownloadControl } from '../platform/Attachments';
 import { ClientMetadata } from '../networking/ClientMetadata';
 import { HarmonyPush } from '../platform/HarmonyPush';
 
@@ -37,7 +37,7 @@ export class RemoteClipboard {
   private static async load(context: common.UIAbilityContext): Promise<void> {
     RemoteClipboard.context = context;
     RemoteClipboard.cacheDir = context.cacheDir;
-    void ImageFiles.prune(context.cacheDir);
+    void Attachments.prune(context.cacheDir);
     try {
       RemoteClipboard.prefs = await preferences.getPreferences(context, 'connection');
       const saved = await RemoteClipboard.prefs.get('settings', '') as string;
@@ -70,14 +70,16 @@ export class RemoteClipboard {
     AppStorage.setOrCreate('remoteUsers', [self, ...others]);
   }
   private static async request(server: string, token: string, path: string, method: http.RequestMethod,
-    body?: string | ArrayBuffer, contentType: string = 'application/json'): Promise<string> {
+    body?: string | ArrayBuffer, contentType: string = 'application/json', name: string = ''): Promise<string> {
     const request = http.createHttp();
     let responseError: string = '';
     try {
+      const headers: Record<string, string> = { 'Content-Type': contentType, 'Authorization': `Bearer ${token}`,
+        'X-Paste-Platform': 'HarmonyOS', 'X-Paste-Version': ClientMetadata.version() };
+      if (name) { headers['X-Paste-Filename'] = encodeURIComponent(name); }
       const result = await request.request(`${server}${path}`, {
         method: method,
-        header: { 'Content-Type': contentType, 'Authorization': `Bearer ${token}`,
-          'X-Paste-Platform': 'HarmonyOS', 'X-Paste-Version': ClientMetadata.version() },
+        header: headers,
         extraData: body,
         expectDataType: http.HttpDataType.STRING,
         connectTimeout: 10000,
@@ -194,31 +196,32 @@ export class RemoteClipboard {
     AppStorage.setOrCreate('operationStatus', '已清空');
     void RemoteClipboard.refresh();
   }
-  static async upload(text: string, uri: string = ''): Promise<void> {
+  static async upload(text: string, uri: string = '', png?: ArrayBuffer): Promise<void> {
     ++RemoteClipboard.uploads;
     AppStorage.setOrCreate('uploading', true);
-    ImageFiles.retain(uri);
-    try { await RemoteClipboard.submit(text, uri); }
+    try { await RemoteClipboard.submit(text, uri, png); }
     finally {
-      ImageFiles.release(uri);
       AppStorage.setOrCreate('uploading', --RemoteClipboard.uploads > 0);
     }
   }
-  private static async submit(text: string, uri: string): Promise<void> {
+  private static async submit(text: string, uri: string, png?: ArrayBuffer): Promise<void> {
     const revision = RemoteClipboard.incomingRevision;
     const settings = RemoteClipboard.settings;
     if (!settings) { throw new Error('请先配对'); }
     interface UploadBody { text: string; }
     const body: UploadBody = { text: text };
-    const bytes = uri ? await ImageFiles.uploadBytes(uri) : undefined;
+    const snapshot = uri ? await Attachments.snapshot(uri) : undefined;
+    const bytes = snapshot?.bytes ?? png;
+    const name = snapshot?.name ?? '';
     if (settings !== RemoteClipboard.settings || revision !== RemoteClipboard.incomingRevision) { return; }
     let contentType = 'application/json';
-    if (bytes) {
+    if (name) { contentType = 'application/octet-stream'; }
+    else if (bytes) {
       const header = new Uint8Array(bytes);
       contentType = header[0] === 0xFF && header[1] === 0xD8 ? 'image/jpeg' : 'image/png';
     }
     const entry = JSON.parse(await RemoteClipboard.request(settings.server, settings.connection.token,
-      '/v1/entries', http.RequestMethod.POST, bytes || JSON.stringify(body), contentType)) as RemoteEntry;
+      '/v1/entries', http.RequestMethod.POST, bytes || JSON.stringify(body), contentType, name)) as RemoteEntry;
     if (settings !== RemoteClipboard.settings || revision !== RemoteClipboard.incomingRevision) { return; }
     if (!newer(entry.id, RemoteClipboard.clearedThrough)) { return; }
     if (newer(entry.id, RemoteClipboard.newest)) { RemoteClipboard.newest = entry.id; }
@@ -228,7 +231,7 @@ export class RemoteClipboard {
   }
   static async foreground(): Promise<void> {
     if (!RemoteClipboard.active) {
-      void ImageFiles.prune(RemoteClipboard.cacheDir);
+      void Attachments.prune(RemoteClipboard.cacheDir);
       RemoteClipboard.pushNext = 0;
     }
     RemoteClipboard.active = true;
@@ -344,15 +347,16 @@ export class RemoteClipboard {
     }
   }
   static async prepare(entry: RemoteEntry, progress: (received: number, total: number) => void = () => {},
-    reload: boolean = false): Promise<PreparedContent> {
+    reload: boolean = false, control?: DownloadControl): Promise<PreparedContent> {
     const settings = RemoteClipboard.settings;
     if (!settings) { throw new Error('请先配对'); }
     if (!newer(entry.id, RemoteClipboard.clearedThrough)) { throw new Error('内容已清空'); }
-    const uri = entry.kind === 'image' ? await ImageFiles.download(settings, entry, RemoteClipboard.cacheDir, progress, reload) : '';
+    if (entry.kind !== 'text' && entry.kind !== 'image' && entry.kind !== 'file') { throw new Error('暂不支持的内容'); }
+    const uri = entry.kind !== 'text' ? await Attachments.download(settings, entry, RemoteClipboard.cacheDir, progress, reload, control) : '';
     if (settings !== RemoteClipboard.settings || RemoteClipboard.loggingOut) { throw new Error('配对状态已改变'); }
     if (!newer(entry.id, RemoteClipboard.clearedThrough)) { throw new Error('内容已清空'); }
     const content: PreparedContent = { text: entry.text, uri: uri,
-      utd: entry.kind === 'image' ? (entry.attachment?.mime === 'image/png' ? 'general.png' : 'general.jpeg') : 'general.plain-text' };
+      utd: entry.kind === 'file' ? 'general.file' : entry.kind === 'image' ? (entry.attachment?.mime === 'image/png' ? 'general.png' : 'general.jpeg') : 'general.plain-text' };
     return content;
   }
   static async send(userId: string): Promise<void> {

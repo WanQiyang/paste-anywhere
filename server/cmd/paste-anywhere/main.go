@@ -24,13 +24,14 @@ func main() {
 func run(args []string) error {
 	return runCLI(args, os.Stdout, os.Stderr)
 }
-func serve(s *storage.Store, listen string, maxText int, maxImage int) error {
+func serve(s *storage.Store, listen string, maxText int, maxImage int, maxFile int) error {
 	if err := s.Cleanup(); err != nil {
 		return err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	api := httpapi.New(s, maxText, maxImage)
+	api.MaxFile = maxFile
 	api.TrustProxy = os.Getenv("TRUST_PROXY") == "true"
 	if path := os.Getenv("HUAWEI_PUSH_KEY_FILE"); path != "" {
 		sender, err := push.Load(path)

@@ -388,7 +388,8 @@ public partial class MainWindow : Window
             var entry = await api.Get(id.ToString(), ct);
             if (ct.IsCancellationRequested || id <= clearedThrough) return;
             MergeEntry(entry);
-            if (!overwrite || revision != clipboardRevision || id != newest) return;
+            if (entry.Kind == "file" && preferences.NotifyClipboardOverwrite) Notify("在线剪贴板收到新文件");
+            if (entry.Kind is not ("image" or "text") || !overwrite || revision != clipboardRevision || id != newest) return;
             var prepared = entry.Kind == "image" ? new ClipboardContent(null, await api.DownloadImage(entry, ct)) : new ClipboardContent(entry.Text, null);
             var bitmap = prepared.Image == null ? null : ClipboardContent.Decode(prepared.Image);
             for (int attempt = 0; attempt < 10; attempt++)
@@ -413,9 +414,10 @@ public partial class MainWindow : Window
         UpdateClearButton();
         try
         {
-            var captured = ClipboardContent.Read();
+            var captured = await ClipboardContent.Capture(ct);
             if (ct.IsCancellationRequested) return;
-            var entry = captured.Image != null ? await api.UploadImage(captured.Image, ct) : await api.Upload(captured.Text ?? "", ct);
+            var entry = captured.FileBytes != null ? await api.UploadFile(captured.FileName!, captured.FileBytes, ct) :
+                captured.Image != null ? await api.UploadImage(captured.Image, ct) : await api.Upload(captured.Text ?? "", ct);
             if (ct.IsCancellationRequested || long.Parse(entry.Id) <= clearedThrough) return;
             newest = Math.Max(newest, long.Parse(entry.Id)); MergeEntry(entry);
             Status("已发送当前剪贴板"); _ = RefreshDashboard();
@@ -522,6 +524,7 @@ public partial class MainWindow : Window
         dragSource = null; dragCard = null;
         RenderCards();
         if (didDrag || selected?.Entry is not { } entry || client == null) return;
+        if (entry.Kind is not ("text" or "image" or "file")) { Status("暂不支持的内容"); return; }
         var api = client; var ct = session.Token;
         var dialog = new EntryPreviewWindow(this, entry, api, ct,
             () => !ct.IsCancellationRequested && long.Parse(entry.Id) > clearedThrough);

@@ -12,7 +12,7 @@ public record RemoteUser(string Id, string Name, int? OnlineDevices = null);
 public record RemoteDevice(string Id, string UserId, string Name);
 public record Connection(RemoteDevice Device, RemoteUser User, string Token);
 public record Attachment(string Id, string Name, string Mime, long Size, int Width, int Height);
-public record Entry(string Id, string UserId, string SenderId, string SourceDeviceId, string Kind, string Text, long CreatedAt, Attachment? Attachment = null);
+public record Entry(string Id, string UserId, string SenderId, string SourceDeviceId, string Kind, string Text, long CreatedAt, Attachment? Attachment = null, long? Size = null);
 public record RemoteEvent(string Type, string? ItemId, string? SourceDeviceId);
 public record Settings(string Server, Connection Connection, string Shortcut);
 
@@ -62,6 +62,14 @@ public sealed class RemoteClient : IDisposable
         return connection;
     }
     public Task<Entry> Upload(string text, CancellationToken ct = default) => Post<Entry>("v1/entries", new { text }, ct);
+    public async Task<Entry> UploadFile(string name, byte[] bytes, CancellationToken ct)
+    {
+        if (bytes.Length > 16 * 1024 * 1024) throw new IOException("文件超过 16 MiB");
+        using var body = new ByteArrayContent(bytes);
+        body.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        body.Headers.Add("X-Paste-Filename", Uri.EscapeDataString(name));
+        return await Response<Entry>(await http.PostAsync("v1/entries", body, ct), ct);
+    }
     public async Task<Entry> UploadImage(byte[] image, CancellationToken ct = default)
     {
         if (image.Length > 16 * 1024 * 1024) throw new IOException("图片超过客户端 16 MiB 上限");
@@ -82,6 +90,16 @@ public sealed class RemoteClient : IDisposable
             progress?.Report((cached.LongLength, entry.Attachment.Size));
             return cached;
         }
+        using var output = new MemoryStream();
+        await DownloadAttachment(entry, output, ct, progress);
+        var bytes = output.ToArray();
+        images.Put(key, bytes);
+        return bytes;
+    }
+    public async Task DownloadAttachment(Entry entry, Stream output, CancellationToken ct,
+        IProgress<(long Received, long Total)>? progress)
+    {
+        if (entry.Attachment == null || entry.Attachment.Size is < 0 or > 16777216) throw new IOException("附件大小无效");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(75));
         var transfer = deadline.Token;
@@ -91,24 +109,22 @@ public sealed class RemoteClient : IDisposable
             using var response = await http.GetAsync($"v1/entries/{entry.Id}/content", HttpCompletionOption.ResponseHeadersRead, transfer);
             response.EnsureSuccessStatusCode();
             using var source = await response.Content.ReadAsStreamAsync(transfer);
-            using var output = new MemoryStream();
+            long received = 0;
             var buffer = new byte[81920];
             int count;
             while ((count = await source.ReadAsync(buffer, transfer)) > 0)
             {
-                if (output.Length + count > entry.Attachment.Size) throw new IOException("图片下载大小不符");
-                output.Write(buffer, 0, count);
-                progress?.Report((output.Length, entry.Attachment.Size));
+                received += count;
+                if (received > entry.Attachment.Size) throw new IOException("附件下载大小不符");
+                await output.WriteAsync(buffer.AsMemory(0, count), transfer);
+                progress?.Report((received, entry.Attachment.Size));
             }
-            if (output.Length != entry.Attachment.Size) throw new IOException("图片下载不完整");
+            if (received != entry.Attachment.Size) throw new IOException("附件下载不完整");
             transfer.ThrowIfCancellationRequested();
-            var bytes = output.ToArray();
-            images.Put(key, bytes);
-            return bytes;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new IOException("图片下载超时，请重试");
+            throw new IOException("附件下载超时，请重试");
         }
     }
     public Task<Entry> Send(string id, string userId, CancellationToken ct = default) => Post<Entry>("v1/transfers", new { entryId = id, userId }, ct);

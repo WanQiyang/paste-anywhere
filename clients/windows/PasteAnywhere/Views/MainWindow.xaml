@@ -223,8 +223,13 @@
                                 <TextBlock Text="{Binding Number}" Foreground="#B1BDCE" FontSize="11" VerticalAlignment="Center" />
                                 <Grid Grid.Column="1">
                                     <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                                    <TextBlock Text="{Binding Preview}" FontSize="14" Foreground="#34465F" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxHeight="20" />
-                                    <TextBlock Grid.Row="1" Text="{Binding Time}" FontSize="10" Foreground="#A0ABBC" Margin="0,3,0,0" />
+                                    <Grid HorizontalAlignment="Left" MaxHeight="20">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Preview}" FontSize="14" Foreground="#34465F" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Extension}" MaxWidth="120" FontSize="14" Foreground="#34465F" TextTrimming="CharacterEllipsis" />
+                                    </Grid>
+                                    <TextBlock Grid.Row="1" Text="{Binding Size}" FontSize="10" Foreground="#A0ABBC" Margin="0,3,0,0" />
+                                    <TextBlock Grid.Row="1" Text="{Binding Time}" HorizontalAlignment="Right" FontSize="10" Foreground="#A0ABBC" Margin="0,3,0,0" />
                                 </Grid>
                             </Grid>
                         </Border>

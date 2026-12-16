@@ -37,8 +37,8 @@ GitHub Release 分发未签名 HAP，下载者自行签名。签名 HAP 仅供�
 
 ## 华为应用市场
 
-1. 配置发布证书和发布 Profile。在 DevEco Studio 选择 **Build → Build Hap(s)/APP(s) → Build APP(s)**，对应工程级任务 `assembleApp`。
-2. 将 `clients/harmony/build/outputs/default/harmony-default-signed.app` 上传至 AppGallery Connect。
+1. 在本机名为 `release` 的签名配置中指定发布证书和发布 Profile，执行 `./scripts/package-harmony-app.ps1`，调用工程级任务 `assembleApp`。
+2. 将 `dist/PasteAnywhere-<版本>-harmony-release-signed.app` 上传至 AppGallery Connect。
 3. 将[隐私政策](../clients/harmony/entry/src/main/resources/rawfile/privacy-policy/index.html)所在的 `privacy-policy/` 目录上传到 Cloudflare Pages，确保站点根目录直接提供 `index.html`。验证无需登录即可访问，再填写公开 HTTPS 网址。政策更新时同步部署网页和重新打包应用。
 
 桌面图标位于 `clients/harmony/AppScope/resources/base/media/`。`app.json5` 和 `EntryAbility.icon` 共用 `app_layered_icon.json`。前景、背景均为 1024×1024 PNG；前景主体外透明，背景纯色不透明，不预裁圆角。打包后为 512×512。启动页、配对页和 Windows 图标生成使用 `app_icon.svg`。

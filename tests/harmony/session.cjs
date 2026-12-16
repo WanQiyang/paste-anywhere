@@ -14,7 +14,7 @@ const users = [
   { id: '3', name: 'Adam', onlineDevices: 0 }
 ];
 const pending = new Map();
-const retained = new Set();
+let uploaded;
 let requests = 0, failUpload = false, nextId = 1, downloadResolve;
 function load(file, imports) {
   const exports = {};
@@ -37,15 +37,16 @@ const { RemoteClipboard } = load('services/RemoteClipboard.ets', {
       if (options.method === 'GET') return { responseCode: 200, result: JSON.stringify(url.endsWith('/v1/users') ? users : []) };
       if (options.method === 'DELETE') return { responseCode: 204, result: '' };
       if (failUpload) throw Error('network failure');
+      uploaded = options;
       return { responseCode: 201, result: JSON.stringify({ id: String(nextId++), kind: 'image' }) };
     } })
   } },
   '../networking/RemoteTypes': types,
   '../networking/ClientMetadata': { ClientMetadata: { version: () => 'test' } },
   '../platform/HarmonyPush': { HarmonyPush: { token: async () => '' } },
-  '../platform/ImageFiles': { ImageFiles: {
-    prune: async () => {}, retain: uri => retained.add(uri), release: uri => retained.delete(uri),
-    uploadBytes: uri => new Promise(resolve => pending.set(uri, resolve)),
+  '../platform/Attachments': { Attachments: {
+    prune: async () => {},
+    snapshot: uri => new Promise(resolve => pending.set(uri, resolve)),
     download: () => new Promise(resolve => { downloadResolve = resolve; })
   } }
 });
@@ -59,21 +60,22 @@ const { RemoteClipboard } = load('services/RemoteClipboard.ets', {
   await assert.rejects(() => RemoteClipboard.clearClipboard());
   await assert.rejects(() => RemoteClipboard.logout());
   assert.equal(requests, 0);
-  pending.get('old')(new ArrayBuffer(4));
+  pending.get('old')({ name: '', bytes: new ArrayBuffer(4) });
   await old;
   assert.equal(requests, 0, 'Superseded image must not upload');
   assert.equal(state.get('uploading'), true, 'Other upload still active');
-  pending.get('current')(new ArrayBuffer(4));
+  pending.get('current')({ name: '测试 +%.txt', bytes: new ArrayBuffer(0) });
   await current;
   assert.equal(state.get('uploading'), false);
-  assert.equal(retained.size, 0);
+  assert.equal(uploaded.header['X-Paste-Filename'], encodeURIComponent('测试 +%.txt'));
+  assert.equal(uploaded.header['Content-Type'], 'application/octet-stream');
+  assert.equal(uploaded.extraData.byteLength, 0);
   assert.equal(state.get('remoteEntries')[0].id, '1');
   failUpload = true;
   const failed = RemoteClipboard.upload('', 'failed');
-  pending.get('failed')(new ArrayBuffer(4));
+  pending.get('failed')({ name: '', bytes: new ArrayBuffer(4) });
   await assert.rejects(() => failed);
   assert.equal(state.get('uploading'), false);
-  assert.equal(retained.size, 0);
   const preview = RemoteClipboard.prepare({ id: '1', kind: 'image' });
   const available = RemoteClipboard.entryAvailable({ id: '1' });
   assert.equal(available(), true);

@@ -1,6 +1,6 @@
 # Paste Anywhere Privacy Policy
 
-Last updated: December 2, 2026
+Last updated: December 17, 2026
 
 ## What we collect
 
@@ -8,11 +8,11 @@ Ribo, the developer of Paste Anywhere, does not collect your personal informatio
 
 ## How clipboard sync works
 
-Paste Anywhere connects to the sync server you configure. Clipboard text and images, which may contain personal information, are sent to that server only when you choose to upload or share them. Copying something to your system clipboard does not upload it. Synced content is available to devices paired to your account and to other users you choose to send it to. Other users on the same server can see your username and online status.
+Paste Anywhere connects to the sync server you configure. Text, images, files and filenames, which may contain personal information, are sent to that server only when you choose to upload or share them. Copying something to your system clipboard does not upload it. Synced content is available to devices paired to your account and to other users you choose to send it to. Other users on the same server can see your username and online status.
 
 The sync server processes your username, device name, pairing and authentication information, client platform and version, most recent IP address, and activity times to operate the service. It stores uploaded clipboard content and keeps up to 20 entries per account for up to seven days by default. The server operator can change these limits, manage backups, and access the data stored on the server. HTTPS protects data in transit when used; the app does not provide end-to-end encryption.
 
-The app stores device credentials and preferences locally and may temporarily cache downloaded images. On Windows, device credentials are protected by Windows Data Protection, and you can turn off automatic writes of incoming items to your system clipboard in Settings.
+The app stores device credentials and preferences locally and may temporarily cache images and files during transfers. On Windows, device credentials are protected by Windows Data Protection, and you can turn off automatic writes of incoming text and images to your system clipboard in Settings.
 
 ## Optional HarmonyOS notifications
 

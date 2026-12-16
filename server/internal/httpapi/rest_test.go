@@ -71,7 +71,7 @@ func TestRESTResourcesAndDeviceAuthorization(t *testing.T) {
 
 	text := "hello\n中文 <b>content</b>"
 	payload := []byte(fmt.Sprintf(`{"text":%q}`, text))
-	for _, contentType := range []string{"", "application/octet-stream", "text/plain", "image/webp"} {
+	for _, contentType := range []string{"", "text/plain", "image/webp"} {
 		request("POST", "/v1/entries", token, contentType, payload, 415)
 	}
 	textResult := request("POST", "/v1/entries", token, "application/json; charset=utf-8", payload, 201)

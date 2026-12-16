@@ -4,11 +4,39 @@ using System.Windows.Media.Imaging;
 
 namespace PasteAnywhere.Platform;
 
-public sealed record ClipboardContent(string? Text, byte[]? Image)
+public sealed record ClipboardContent(string? Text, byte[]? Image, string? FileName = null, byte[]? FileBytes = null)
 {
-    public static ClipboardContent Read() => Read(System.Windows.Clipboard.GetDataObject());
+    public static Task<ClipboardContent> Capture(CancellationToken ct) => Capture(System.Windows.Clipboard.GetDataObject(), ct);
 
-    internal static ClipboardContent Read(System.Windows.IDataObject? data)
+    internal static Task<ClipboardContent> Capture(System.Windows.IDataObject? data, CancellationToken ct)
+    {
+        var path = FilePath(data);
+        return path == null ? Task.FromResult(ReadContent(data)) : Task.Run(() => ReadFile(path), ct);
+    }
+
+    private static string? FilePath(System.Windows.IDataObject? data)
+    {
+        if (data?.GetDataPresent(System.Windows.DataFormats.FileDrop) != true) return null;
+        if (data.GetData(System.Windows.DataFormats.FileDrop) is not string[] { Length: 1 } files)
+            throw new IOException("仅支持单个文件");
+        return files[0];
+    }
+
+    private static ClipboardContent ReadFile(string path)
+    {
+        if (Directory.Exists(path)) throw new IOException("不支持文件夹");
+        using var file = File.OpenRead(path);
+        var length = file.Length;
+        if (length > 16 * 1024 * 1024) throw new IOException("文件超过 16 MiB");
+        var bytes = new byte[length];
+        file.ReadExactly(bytes);
+        if (Path.GetExtension(path).ToLowerInvariant() is not (".png" or ".jpg" or ".jpeg"))
+            return new ClipboardContent(null, null, Path.GetFileName(path), bytes);
+        Decode(bytes);
+        return new ClipboardContent(null, bytes);
+    }
+
+    private static ClipboardContent ReadContent(System.Windows.IDataObject? data)
     {
         if (data == null) throw new IOException("当前剪贴板为空");
         // Screenshot tools may expose a DIB with an unused (all-zero) alpha channel.
@@ -53,31 +81,19 @@ public sealed record ClipboardContent(string? Text, byte[]? Image)
             if (stream.Length > 16 * 1024 * 1024) throw new IOException("编码后的图片超过 16 MiB");
             return new ClipboardContent(null, stream.ToArray());
         }
-        if (data.GetDataPresent(System.Windows.DataFormats.FileDrop))
-        {
-            var files = data.GetData(System.Windows.DataFormats.FileDrop) as string[];
-            if (files?.Length != 1) throw new IOException("仅支持单张图片");
-            var path = files[0]!;
-            var extension = Path.GetExtension(path).ToLowerInvariant();
-            if (extension != ".png" && extension != ".jpg" && extension != ".jpeg")
-                throw new IOException("当前只支持文本和 PNG/JPEG 图片文件");
-            if (new FileInfo(path).Length > 16 * 1024 * 1024) throw new IOException("图片超过 16 MiB");
-            var bytes = File.ReadAllBytes(path);
-            Decode(bytes);
-            return new ClipboardContent(null, bytes);
-        }
         if (data.GetDataPresent(System.Windows.DataFormats.UnicodeText))
         {
             var text = data.GetData(System.Windows.DataFormats.UnicodeText) as string ?? "";
             if (text.Length > 0) return new ClipboardContent(text, null);
         }
-        throw new IOException("当前剪贴板为空，或不包含支持的文本或单张图片");
+        throw new IOException("剪贴板为空，或不包含文本、单张图片或单个文件");
     }
 
     public static BitmapSource Decode(byte[] bytes)
     {
         using var stream = new MemoryStream(bytes);
         var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+        if (decoder is not (PngBitmapDecoder or JpegBitmapDecoder)) throw new IOException("图片格式无效，请选择 PNG 或 JPEG");
         var bitmap = decoder.Frames[0];
         CheckDimensions(bitmap);
         bitmap.Freeze();
@@ -89,6 +105,7 @@ public sealed record ClipboardContent(string? Text, byte[]? Image)
     }
     public void Write(BitmapSource? decoded = null)
     {
+        if (FileName != null) throw new InvalidOperationException("文件仅支持下载");
         if (Image == null) { System.Windows.Clipboard.SetText(Text ?? ""); return; }
         var data = new System.Windows.DataObject();
         decoded ??= Decode(Image);

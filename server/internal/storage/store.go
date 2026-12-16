@@ -30,6 +30,7 @@ type Entry struct {
 	SenderID       string      `json:"senderId"`
 	SourceDeviceID string      `json:"sourceDeviceId"`
 	Kind           string      `json:"kind"`
+	Size           int64       `json:"size"`
 	Text           string      `json:"text"`
 	CreatedAt      int64       `json:"createdAt"`
 	Attachment     *Attachment `json:"attachment,omitempty"`
@@ -39,8 +40,8 @@ type Attachment struct {
 	Name   string `json:"name"`
 	MIME   string `json:"mime"`
 	Size   int64  `json:"size"`
-	Width  int    `json:"width"`
-	Height int    `json:"height"`
+	Width  int    `json:"width,omitempty"`
+	Height int    `json:"height,omitempty"`
 }
 type Store struct {
 	db           *sql.DB
@@ -200,8 +201,13 @@ func (s *Store) createEntry(tx *sql.Tx, device Device, recipient, text string, a
 		return Entry{}, err
 	}
 	e := Entry{UserID: recipient, SenderID: device.UserID, SourceDeviceID: device.ID, Kind: "text", Text: text, CreatedAt: time.Now().UnixMilli()}
+	e.Size = int64(len(text))
 	if attachment != nil {
+		e.Size = attachment.Size
 		e.Kind = "image"
+		if attachment.MIME == "application/octet-stream" {
+			e.Kind = "file"
+		}
 		e.Attachment = attachment
 	}
 	r, err := tx.Exec("INSERT INTO entries(user_id,sender_id,source_device_id,kind,text,created_at) VALUES(?,?,?,?,?,?)", e.UserID, e.SenderID, e.SourceDeviceID, e.Kind, e.Text, e.CreatedAt)
@@ -232,7 +238,9 @@ func scanEntry(row interface{ Scan(...any) error }) (Entry, error) {
 	var e Entry
 	var a Attachment
 	err := row.Scan(&e.ID, &e.UserID, &e.SenderID, &e.SourceDeviceID, &e.Kind, &e.Text, &e.CreatedAt, &a.ID, &a.Name, &a.MIME, &a.Size, &a.Width, &a.Height)
+	e.Size = int64(len(e.Text))
 	if a.ID != "" {
+		e.Size = a.Size
 		e.Attachment = &a
 	}
 	return e, err
@@ -334,13 +342,14 @@ func (s *Store) Cleanup() error {
 	return nil
 }
 
-func (s *Store) CreateImage(device Device, data []byte, attachment Attachment) (Entry, error) {
+func (s *Store) CreateAttachment(device Device, data []byte, attachment Attachment) (Entry, error) {
 	s.fileMu.Lock()
 	defer s.fileMu.Unlock()
 	attachment.ID = secret()
 	attachment.Size = int64(len(data))
 	path := filepath.Join(s.files, attachment.ID)
 	if err := os.WriteFile(path, data, 0600); err != nil {
+		_ = os.Remove(path)
 		return Entry{}, err
 	}
 	success := false
@@ -386,16 +395,20 @@ func (s *Store) Forward(device Device, id, recipient string) (Entry, error) {
 	return e, tx.Commit()
 }
 
-func (s *Store) OpenImage(user, id string) (*os.File, *Attachment, error) {
+// OpenContent checks ownership once and opens the referenced file before cleanup can remove it.
+func (s *Store) OpenContent(user, id string) (Entry, *os.File, error) {
 	s.fileMu.Lock()
 	defer s.fileMu.Unlock()
 	e, err := s.Entry(user, id)
 	if err != nil {
-		return nil, nil, err
+		return Entry{}, nil, err
+	}
+	if e.Kind == "text" {
+		return e, nil, nil
 	}
 	if e.Attachment == nil {
-		return nil, nil, sql.ErrNoRows
+		return Entry{}, nil, sql.ErrNoRows
 	}
 	f, err := os.Open(filepath.Join(s.files, e.Attachment.ID))
-	return f, e.Attachment, err
+	return e, f, err
 }

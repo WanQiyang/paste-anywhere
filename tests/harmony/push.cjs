@@ -35,7 +35,7 @@ const { RemoteClipboard } = load('services/RemoteClipboard.ets', {
       return { responseCode: 204, result: '' };
     } })
   } },
-  '../networking/RemoteTypes': {}, '../platform/ImageFiles': {}, '../networking/ClientMetadata': { ClientMetadata: { version: () => 'test' } },
+  '../networking/RemoteTypes': {}, '../platform/Attachments': {}, '../networking/ClientMetadata': { ClientMetadata: { version: () => 'test' } },
   '../platform/HarmonyPush': { HarmonyPush: { token: (...args) => getToken(...args) } }
 });
 (async () => {

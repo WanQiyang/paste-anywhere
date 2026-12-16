@@ -42,7 +42,7 @@ const { ClipboardAccess } = exportsObject;
   await assert.rejects(() => ClipboardAccess.copy('old', '', () => false));
   assert.equal(writes, 0);
   active = true;
-  const sharing = ClipboardAccess.receive({}, { action: 'ohos.want.action.sendData' });
+  const sharing = ClipboardAccess.receive({ action: 'ohos.want.action.sendData' });
   await shareStarted;
   active = false;
   resolveShare({ getRecords: () => [{ utd: 'text', content: 'old session' }] });
@@ -50,5 +50,13 @@ const { ClipboardAccess } = exportsObject;
   assert.equal(uploads, 0, 'Share data arriving after logout must not upload');
   await ClipboardAccess.copy('current', '', () => true);
   assert.equal(writes, 1);
+  active = true;
+  let result;
+  imports['@kit.BasicServicesKit'].pasteboard.getSystemPasteboard = () => ({
+    getData: async () => ({ getRecordCount: () => 1, getRecord: () => ({ uri: 'file://source', pixelMap: {} }) })
+  });
+  imports['../services/RemoteClipboard'].RemoteClipboard.upload = async (text, uri) => { result = uri; };
+  await ClipboardAccess.captureAndUpload();
+  assert.equal(result, 'file://source', 'File URI takes priority over its thumbnail');
   console.log('PASS: async clipboard write and incoming-share session guards.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

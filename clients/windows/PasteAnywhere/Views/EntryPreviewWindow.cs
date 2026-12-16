@@ -39,8 +39,10 @@ public sealed class EntryPreviewWindow : DialogWindow
             Margin = new Thickness(0, 0, 8, 0) };
         var download = new Button { Content = "下载", IsEnabled = false, Style = (Style)owner.FindResource(typeof(Button)),
             Margin = new Thickness(0, 0, 8, 0) };
-        var copy = new Button { Content = "复制", IsEnabled = false, Style = (Style)owner.FindResource("LoginButton") };
-        buttons.Children.Add(retry); buttons.Children.Add(close); buttons.Children.Add(download); buttons.Children.Add(copy);
+        var copy = new Button { Content = "复制", IsEnabled = false, Style = (Style)owner.FindResource(typeof(Button)) };
+        var isFile = entry.Kind == "file";
+        buttons.Children.Add(close); buttons.Children.Add(retry); buttons.Children.Add(download);
+        if (!isFile) buttons.Children.Add(copy);
         panel.Children.Add(content); panel.Children.Add(error); panel.Children.Add(buttons); Body.Child = panel;
         ClipboardContent? prepared = null;
         System.Windows.Media.Imaging.BitmapSource? decoded = null;
@@ -88,11 +90,17 @@ public sealed class EntryPreviewWindow : DialogWindow
             }
             finally { if (currentAttempt == attempt) ++attempt; }
         }
-        Loaded += async (_, _) => await Load();
+        if (isFile)
+        {
+            var info = new TextBlock { Text = $"{entry.Attachment?.Name}\n{ClipboardCard.FormatSize(entry.Attachment?.Size ?? 0)}", TextWrapping = TextWrapping.Wrap, FontSize = 15 };
+            content.Child = new ScrollViewer { Content = info, MaxHeight = height, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            download.IsEnabled = entry.Attachment != null;
+        }
+        else Loaded += async (_, _) => await Load();
         retry.Click += async (_, _) => await Load(reload: true);
         download.Click += async (_, _) =>
         {
-            if (ct.IsCancellationRequested || !available() || prepared is not { } snapshot)
+            if (ct.IsCancellationRequested || !available() || (!isFile && prepared == null))
             {
                 error.Text = "下载失败，内容可能已清空";
                 return;
@@ -111,9 +119,10 @@ public sealed class EntryPreviewWindow : DialogWindow
                     .ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
                 var dialog = new SaveFileDialog
                 {
-                    FileName = $"PA-{timestamp}{extension}",
-                    DefaultExt = extension,
-                    Filter = $"{description} (*{extension})|*{extension}",
+                    FileName = isFile ? SafeName(entry.Attachment!.Name) : $"PA-{timestamp}{extension}",
+                    DefaultExt = isFile ? "" : extension,
+                    AddExtension = !isFile,
+                    Filter = isFile ? "所有文件 (*.*)|*.*" : $"{description} (*{extension})|*{extension}",
                     InitialDirectory = GetDownloadsDirectory()
                 };
                 if (dialog.ShowDialog(this) != true) return;
@@ -121,10 +130,22 @@ public sealed class EntryPreviewWindow : DialogWindow
                 ct.ThrowIfCancellationRequested();
                 if (!available()) throw new InvalidOperationException();
                 error.Text = "";
-                await SaveFile(dialog.FileName, snapshot, ct, available);
+                error.Foreground = Brushes.SlateGray;
+                var progress = new Progress<(long Received, long Total)>(value =>
+                {
+                    if (!ct.IsCancellationRequested && !download.IsEnabled)
+                        error.Text = $"正在下载… {ClipboardCard.FormatSize(value.Received)} / {ClipboardCard.FormatSize(value.Total)}";
+                });
+                await SaveFile(dialog.FileName, async output =>
+                {
+                    if (isFile) await api.DownloadAttachment(entry, output, ct, progress);
+                    else await output.WriteAsync(prepared!.Image ?? Encoding.UTF8.GetBytes(prepared.Text!), ct);
+                }, ct, available);
+                if (isFile) Close();
             }
             catch (Exception)
             {
+                error.Foreground = Brushes.IndianRed;
                 if (!ct.IsCancellationRequested)
                     error.Text = available() ? "保存文件失败，请重试" : "下载失败，内容可能已清空";
             }
@@ -144,7 +165,16 @@ public sealed class EntryPreviewWindow : DialogWindow
         };
     }
 
-    private static async Task SaveFile(string path, ClipboardContent content, CancellationToken ct, Func<bool> available)
+    private static string SafeName(string name)
+    {
+        foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+        name = name.TrimEnd(' ', '.');
+        if (name.Length == 0) return "file";
+        return System.Text.RegularExpressions.Regex.IsMatch(name.Split('.')[0].TrimEnd(),
+            @"^(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])$", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? "_" + name : name;
+    }
+
+    private static async Task SaveFile(string path, Func<Stream, Task> write, CancellationToken ct, Func<bool> available)
     {
         // Write beside the destination so a failed write leaves any existing file intact.
         var temporaryPath = Path.Combine(Path.GetDirectoryName(path)!, Path.GetRandomFileName());
@@ -155,8 +185,7 @@ public sealed class EntryPreviewWindow : DialogWindow
                 FileShare.None, bufferSize: 4096, useAsync: true))
             {
                 needsCleanup = true;
-                var bytes = content.Image ?? Encoding.UTF8.GetBytes(content.Text ?? "");
-                await output.WriteAsync(bytes, ct);
+                await write(output);
             }
 
             ct.ThrowIfCancellationRequested();

@@ -1,9 +1,15 @@
-import { common } from '@kit.AbilityKit';
 import { ClientMetadata } from '../networking/ClientMetadata';
 import { EntryPreview } from './EntryPreview';
 import { ClipboardAccess } from '../platform/ClipboardAccess';
 import { RemoteClipboard } from '../services/RemoteClipboard';
-import { RemoteUser, RemoteEntry } from '../networking/RemoteTypes';
+import { RemoteUser, RemoteEntry, formatSize } from '../networking/RemoteTypes';
+import { util } from '@kit.ArkTS';
+
+const MIN_DASHBOARD_HEIGHT = 628;
+const FULL_DASHBOARD_HEIGHT = 728;
+const CARD_HEIGHT = 62;
+const CARD_GAP = 9;
+const CARD_SLOTS = [0, 1, 2, 3, 4];
 
 @Entry
 @Component
@@ -24,13 +30,19 @@ struct Index {
   @State loginError: string = '';
   @State focusedField: string = '';
   @State appVersion: string = '';
-  @State pageHeight: number = 800;
+  @State dashboardHeight: number = FULL_DASHBOARD_HEIGHT;
 
   aboutToAppear(): void {
     this.appVersion = `v ${ClientMetadata.version()}`;
   }
 
-  private compactLayout(): boolean { return this.pageHeight < 720; }
+  // Interpolate shared spacing within the dashboard viewport, excluding the footer and system bars.
+  private fit(compact: number, regular: number): number {
+    const ratio = (this.dashboardHeight - MIN_DASHBOARD_HEIGHT) / (FULL_DASHBOARD_HEIGHT - MIN_DASHBOARD_HEIGHT);
+    return Math.round(compact + (regular - compact) * Math.max(0, Math.min(1, ratio)));
+  }
+
+  private userCardSize(): number { return this.fit(76, 86); }
 
   private statusChanged(): void {
     if (!this.account || !this.status || this.status.startsWith('正在') || this.status === '暂时无法刷新，请稍后重试') { return; }
@@ -95,8 +107,7 @@ struct Index {
     this.busy = true;
     this.status = '正在读取系统剪贴板…';
     try {
-      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      await ClipboardAccess.captureAndUpload(context);
+      await ClipboardAccess.captureAndUpload();
     } catch (error) { this.status = `粘贴上传失败：${error.message}`; }
     finally { this.busy = false; }
   }
@@ -104,7 +115,14 @@ struct Index {
   private previewText(index: number): string {
     if (index >= this.entries.length) { return '暂无内容'; }
     const entry = this.entries[index];
-    return entry.kind === 'image' ? '<图片>' : entry.text.slice(0, 240).replace(/[\r\n\t]/g, ' ');
+    if (entry.kind === 'image') { return '<图片>'; }
+    if (entry.kind === 'file') { return '<文件> ' + (entry.attachment?.name || ''); }
+    return entry.kind === 'text' ? entry.text.slice(0, 240).replace(/[\r\n\t]/g, ' ') : '<暂不支持的内容>';
+  }
+  private entrySize(index: number): string {
+    if (index >= this.entries.length) { return ''; }
+    const entry = this.entries[index];
+    return formatSize(entry.size ?? entry.attachment?.size ?? new util.TextEncoder().encodeInto(entry.text).byteLength);
   }
   private entryTime(index: number): string {
     if (index >= this.entries.length) { return ''; }
@@ -114,8 +132,9 @@ struct Index {
   private entryActions(index: number): void {
     if (this.busy || index >= this.entries.length) { return; }
     const entry = this.entries[index];
+    if (entry.kind !== 'text' && entry.kind !== 'image' && entry.kind !== 'file') { return; }
     const dialog = new CustomDialogController({
-      builder: EntryPreview({ entry: entry, previewHeight: Math.max(60, Math.min(320, this.pageHeight - 320)),
+      builder: EntryPreview({ entry: entry, previewHeight: Math.max(60, Math.min(320, this.dashboardHeight - 288)),
         onClose: () => { dialog.close(); } }),
       alignment: DialogAlignment.Center,
       autoCancel: true
@@ -125,6 +144,7 @@ struct Index {
 
   @Builder
   dashboard() {
+    Scroll() {
       Column() {
         Row() {
           Column({ space: 11 }) {
@@ -145,7 +165,7 @@ struct Index {
         }.width('100%').alignItems(VerticalAlign.Top)
 
         Text('信任域').fontSize(12).fontWeight(FontWeight.Medium).fontColor('#7C899D')
-          .width('100%').margin({ top: this.compactLayout() ? 20 : 30, bottom: 12 })
+          .width('100%').margin({ top: this.fit(16, 24), bottom: 12 })
         Scroll() {
           Row({ space: 8 }) {
             ForEach(this.users, (user: RemoteUser) => {
@@ -153,7 +173,7 @@ struct Index {
                 Text(user.name.slice(0, 1).toUpperCase()).fontSize(27).fontWeight(FontWeight.Medium).fontColor('#48658E')
                 Text(user.name).fontSize(11).fontColor('#53677F').width('100%').textAlign(TextAlign.Center)
                   .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-              }.width(this.compactLayout() ? 76 : 86).height(this.compactLayout() ? 76 : 86)
+              }.width(this.userCardSize()).aspectRatio(1)
                 .justifyContent(FlexAlign.Center).padding(8).borderRadius(12)
                 .backgroundColor(this.dropUserId === user.id ? '#DFEAFF' : user.id === this.accountId ? '#EDF3FF' : '#F6F8FC')
                 .border({ width: this.dropUserId === user.id ? 2 : 1, color: this.dropUserId === user.id ? '#245CDB' : user.id === this.accountId ? '#D6E3FF' : '#F0F3F8' })
@@ -164,7 +184,7 @@ struct Index {
                 .onDrop(() => { this.dropUserId = ''; if (this.connected) { void RemoteClipboard.send(user.id); } })
             }, (user: RemoteUser) => user.id)
           }
-        }.width('100%').height(this.compactLayout() ? 102 : 112)
+        }.width('100%').height(this.userCardSize() + 26)
           .scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).align(Alignment.Start)
           .padding(12).backgroundColor(Color.White).borderRadius(18).border({ width: 1, color: '#E7ECF4' })
 
@@ -188,18 +208,23 @@ struct Index {
             .margin({ left: 8 })
             .enabled(this.connected && !this.busy && !this.uploading && this.entries.length > 0)
             .onClick(() => { void this.clearClipboard(); })
-        }.width('100%').margin({ top: this.compactLayout() ? 18 : 28, bottom: 12 })
-        Column({ space: 9 }) {
-          ForEach([0, 1, 2, 3, 4], (index: number) => {
+        }.width('100%').margin({ top: this.fit(18, 28), bottom: 12 })
+        Column({ space: CARD_GAP }) {
+          ForEach(CARD_SLOTS, (index: number) => {
             Row({ space: 12 }) {
               Text(`0${index + 1}`).fontSize(11).fontColor('#B1BDCE').width(20)
               Column({ space: 5 }) {
                 Text(this.previewText(index)).fontSize(14).fontColor('#34465F').width('100%')
                   .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-                Text(this.entryTime(index)).fontSize(10).fontColor('#A0ABBC').width('100%')
+                  .ellipsisMode(this.entries[index]?.kind === 'file' ? EllipsisMode.CENTER : EllipsisMode.END)
+                Row() {
+                  Text(this.entrySize(index)).fontSize(10).fontColor('#A0ABBC')
+                  Blank()
+                  Text(this.entryTime(index)).fontSize(10).fontColor('#A0ABBC')
+                }.width('100%')
               }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-            }.width('100%').layoutWeight(1).constraintSize({ maxHeight: 62 })
-              .padding({ left: 16, right: 16, top: this.compactLayout() ? 6 : 9, bottom: this.compactLayout() ? 6 : 9 }).borderRadius(12)
+            }.width('100%').layoutWeight(1)
+              .padding({ left: 16, right: 16 }).borderRadius(12)
               .backgroundColor(index < this.entries.length ? Color.White : '#F0F3F8')
               .border({ width: 1, color: index < this.entries.length ? '#E7ECF4' : '#E9EDF4' })
               .opacity(index < this.entries.length ? 1 : 0.6)
@@ -216,14 +241,20 @@ struct Index {
               })
               .onDragEnd(() => { RemoteClipboard.dragId = ''; this.dropUserId = ''; void RemoteClipboard.refresh(); })
           }, (index: number) => String(index))
-        }.width('100%').layoutWeight(1).constraintSize({ maxHeight: 346 })
-      }.width('100%').constraintSize({ maxWidth: 520 }).layoutWeight(1)
-        .padding({ left: 24, right: 24, top: this.compactLayout() ? 20 : 28, bottom: 12 })
+        }.width('100%').layoutWeight(1)
+          .constraintSize({ maxHeight: CARD_SLOTS.length * (CARD_HEIGHT + CARD_GAP) - CARD_GAP })
+      }.width('100%').constraintSize({ maxWidth: 520 }).height(Math.max(MIN_DASHBOARD_HEIGHT, this.dashboardHeight))
+        .padding({ left: 24, right: 24, top: this.fit(40, 64), bottom: 12 })
+    }.width('100%').layoutWeight(1).align(Alignment.Top).scrollBar(BarState.Auto)
+      .onAreaChange((_old: Area, area: Area) => {
+        const height = Number(area.height);
+        if (height > 0 && height !== this.dashboardHeight) { this.dashboardHeight = height; }
+      })
   }
 
-  build() {
+  @Builder
+  pairing() {
     Column() {
-    if (!this.account) {
       Scroll() {
         Column() {
           Column({ space: 20 }) {
@@ -288,15 +319,19 @@ struct Index {
             uiContext.getPromptAction().showToast({ message: '暂时无法打开隐私政策' });
           });
         })
-    } else {
-      this.dashboard()
-    }
+    }.width('100%').layoutWeight(1)
+  }
+
+  build() {
+    Column() {
+      if (this.account) {
+        this.dashboard()
+      } else {
+        this.pairing()
+      }
       Text(this.appVersion).fontSize(11).fontColor('#A1ACBC').height(16).width('100%')
         .textAlign(TextAlign.Center).margin({ top: 4, bottom: 12 })
     }.width('100%').height('100%').backgroundColor('#F4F6FA')
-      .onAreaChange((_oldArea: Area, newArea: Area) => {
-        const height = Number(newArea.height);
-        if (height > 0 && this.pageHeight !== height) { this.pageHeight = height; }
-      })
+      .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
   }
 }

@@ -37,11 +37,11 @@ func TestClearClipboardIsolationNotificationsAndWatermark(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	shared, err := s.CreateImage(d, []byte("shared-image"), storage.Attachment{Name: "shared.png", MIME: "image/png", Width: 1, Height: 1})
+	shared, err := s.CreateAttachment(d, []byte("shared-image"), storage.Attachment{Name: "shared.png", MIME: "image/png", Width: 1, Height: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	private, err := s.CreateImage(d, []byte("private-image"), storage.Attachment{Name: "private.png", MIME: "image/png", Width: 1, Height: 1})
+	private, err := s.CreateAttachment(d, []byte("private-image"), storage.Attachment{Name: "private.png", MIME: "image/png", Width: 1, Height: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

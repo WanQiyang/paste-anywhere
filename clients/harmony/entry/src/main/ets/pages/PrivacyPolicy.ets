@@ -16,5 +16,6 @@ struct PrivacyPolicy {
         .width('100%').layoutWeight(1)
         .javaScriptAccess(false).domStorageAccess(false).fileAccess(false).blockNetwork(true)
     }.width('100%').height('100%').backgroundColor('#F4F6FA')
+      .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
   }
 }

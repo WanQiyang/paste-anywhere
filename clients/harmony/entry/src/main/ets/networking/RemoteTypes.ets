@@ -9,12 +9,19 @@ export interface RemoteEntry {
   senderId: string;
   sourceDeviceId: string;
   kind: string;
+  size?: number;
   text: string;
   createdAt: number;
   attachment?: Attachment;
 }
 export interface RemoteEvent { type: string; itemId?: string; sourceDeviceId?: string; }
 export interface PreparedContent { text: string; uri: string; utd: string; }
+
+export function formatSize(size: number): string {
+  if (size < 1024) { return `${size} B`; }
+  const kib = size < 1048576;
+  return `${Number((size / (kib ? 1024 : 1048576)).toFixed(2))} ${kib ? 'KiB' : 'MiB'}`;
+}
 
 // IDs are decimal strings on the wire, avoiding the JavaScript 2^53 precision limit.
 export function newer(a: string, b: string): boolean {

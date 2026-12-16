@@ -9,10 +9,12 @@ public partial class App : System.Windows.Application
 {
     protected override void OnStartup(StartupEventArgs e)
     {
+        var startInTray = StartupRegistration.IsStartupActivation() ||
+            e.Args.Contains(StartupRegistration.TrayArgument, StringComparer.OrdinalIgnoreCase);
         base.OnStartup(e);
         var window = new MainWindow();
         MainWindow = window;
-        if (e.Args.Contains(StartupRegistration.TrayArgument, StringComparer.OrdinalIgnoreCase))
+        if (startInTray)
         {
             // Create the HWND and initialize the tray/hotkey/session without
             // ever showing the window (Show followed by Hide would flash).

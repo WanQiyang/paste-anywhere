@@ -46,6 +46,7 @@ public partial class MainWindow : Window
     private bool exiting;
     private bool loggingIn;
     private bool loggingOut;
+    private bool configuringSettings;
     private bool dragging;
     private bool didDrag;
     private Point dragOrigin;
@@ -130,12 +131,23 @@ public partial class MainWindow : Window
     {
         if (shortcut?.Register(shortcutText) != true) Status("快捷键注册失败，可能已被占用");
     }
-    private void ConfigureSettings()
+    private async void ConfigureSettings()
     {
+        if (configuringSettings) return;
         ShowWindow();
-        bool startupEnabled;
-        try { startupEnabled = StartupRegistration.IsEnabled(); }
-        catch (Exception ex) { System.Diagnostics.Trace.TraceError("Startup settings: {0}", ex); Status("无法读取开机自启设置"); return; }
+        configuringSettings = true;
+        try
+        {
+            bool startupEnabled;
+            try { startupEnabled = await StartupRegistration.IsEnabledAsync(); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceError("Startup settings: {0}", ex); Status("无法读取开机自启设置"); return; }
+            ShowSettingsDialog(startupEnabled);
+        }
+        finally { configuringSettings = false; }
+    }
+
+    private void ShowSettingsDialog(bool startupEnabled)
+    {
         var input = new System.Windows.Controls.TextBox
         {
             Text = shortcutText, Height = 42, Margin = new Thickness(0, 8, 0, 22),
@@ -161,8 +173,10 @@ public partial class MainWindow : Window
         var dialog = new Window { Title = "Paste Anywhere", Owner = this, Width = 380, SizeToContent = SizeToContent.Height,
             Background = Background, Foreground = Foreground, FontFamily = FontFamily, FontSize = 13,
             ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = panel };
-        save.Click += (_, _) =>
+        dialog.Closing += (_, e) => e.Cancel = !panel.IsEnabled;
+        save.Click += async (_, _) =>
         {
+            panel.IsEnabled = false;
             var previous = shortcutText;
             var previousSettings = settings;
             var credentialWritten = false;
@@ -174,10 +188,13 @@ public partial class MainWindow : Window
                 {
                     shortcut?.Register(previous); errorText.Text = "快捷键不可用，请换一组键"; errorText.Visibility = Visibility.Visible; return;
                 }
-                var updated = settings == null ? null : settings with { Shortcut = candidate };
-                if (updated != null) { CredentialStore.Save(updated); credentialWritten = true; }
-                StartupRegistration.SetEnabled(startup.IsChecked == true);
+                await StartupRegistration.SetEnabledAsync(startup.IsChecked == true);
                 startupWritten = true;
+                // Pairing or logout can finish while Windows updates the startup task.
+                if (!ReferenceEquals(settings, previousSettings))
+                    throw new InvalidOperationException("配对会话已改变，请重新保存设置。");
+                var updated = previousSettings == null ? null : previousSettings with { Shortcut = candidate };
+                if (updated != null) { CredentialStore.Save(updated); credentialWritten = true; }
                 var updatedPreferences = new UserPreferences
                 {
                     AutoOverwriteClipboard = autoOverwrite.IsChecked == true,
@@ -192,17 +209,17 @@ public partial class MainWindow : Window
             catch (Exception ex)
             {
                 System.Diagnostics.Trace.TraceError("Saving settings failed: {0}", ex);
-                shortcutText = previous; settings = previousSettings;
                 try
                 {
                     shortcut?.Register(previous);
-                    if (startupWritten) StartupRegistration.SetEnabled(startupEnabled);
                     if (credentialWritten && previousSettings != null) CredentialStore.Save(previousSettings);
+                    if (startupWritten) await StartupRegistration.SetEnabledAsync(startupEnabled);
                 }
                 catch (Exception rollback) { System.Diagnostics.Trace.TraceError("Restoring settings failed: {0}", rollback); }
                 errorText.Text = "保存设置失败，请重试"; errorText.Visibility = Visibility.Visible;
                 return;
             }
+            finally { panel.IsEnabled = true; }
             dialog.DialogResult = true;
         };
         dialog.ShowDialog();

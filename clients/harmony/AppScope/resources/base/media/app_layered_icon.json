@@ -1,0 +1,6 @@
+{
+  "layered-image": {
+    "foreground": "$media:app_foreground",
+    "background": "$media:app_background"
+  }
+}

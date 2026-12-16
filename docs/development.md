@@ -7,7 +7,7 @@
 | 工具 | 版本 |
 | --- | --- |
 | Go / GOTOOLCHAIN | 1.27.4 / local |
-| .NET SDK / TFM | 10.0.404 / net10.0-windows |
+| .NET SDK / TFM | 10.0.404 / net10.0-windows10.0.17763.0 |
 | DevEco Studio / 构建号 | 26.0.0.865 / 261.23567.138.36.2600865 |
 | HarmonyOS SDK | 26.0.0.105，最低及目标 API 26 |
 | Hvigor / OHPM | 6.26.9 / 26.0.0.630 |
@@ -37,7 +37,15 @@ pwsh -NoProfile -File scripts/build-all.ps1
 
 `VERSION` 控制 Windows 及服务端包版本；鸿蒙 `AppScope/app.json5` 和两个 `oh-package.json5` 版本保持一致，发布递增 `versionCode`。产物在 `build/` 与 `dist/`；`clean-build.ps1` 清理中间文件，`-IncludeOutputs` 同时清理产物，保留运行数据与签名配置。
 
-鸿蒙打包同时输出 `*-signed.hap` 和 `*-unsigned.hap` 及各自 SHA-256。GitHub Release 使用未签名 HAP，下载者须自行签名安装；签名 HAP 用于对应证书/Profile 允许的设备。
+Microsoft Store 使用自包含 MSIX（Windows 桌面版 10.0.17763.0 或以上），单独用 `scripts/package-windows-msix.ps1` 打包。传入 Partner Center **产品管理 > 产品标识**上的 `-PackageName`（`Package/Identity/Name`）、`-Publisher`（`Package/Identity/Publisher`）、`-PublisherDisplayName` 和保留的应用名 `-DisplayName`（默认为 `Paste Anywhere`）。脚本使用 Windows SDK 的 `MakeAppx.exe`，也可通过 `-MakeAppx` 指定路径。默认 x64，`-Runtime win-arm64` 单独构建 ARM64；包版本为 `VERSION` 加第四段 `.0`。上传 `dist/` 中的 `*-store.msix`，由 Microsoft Store 签名。
+
+`package-harmony.ps1` 同时输出 `*-signed.hap` 和 `*-unsigned.hap` 及各自 SHA-256。GitHub Release 使用未签名 HAP，下载者须自行签名安装；签名 HAP 用于对应证书/Profile 允许的设备。
+
+应用市场上架使用签名的 Release `.app`。配置发布证书和发布 Profile 后，在 DevEco Studio 选择 **Build > Build Hap(s)/APP(s) > Build APP(s)**（Hvigor 工程级任务 `assembleApp`），从 `clients/harmony/build/outputs/default/` 取得 `harmony-default-signed.app` 并上传 AppGallery Connect。HAP 打包脚本用于生成模块包。
+
+鸿蒙中文隐私政策源文件是 [`index.html`](../clients/harmony/entry/src/main/resources/rawfile/privacy-policy/index.html)。应用从安装包离线加载。发布时将该文件所在的 `clients/harmony/entry/src/main/resources/rawfile/privacy-policy/` 目录直接上传到 Cloudflare Pages，使 `index.html` 位于站点根目录。确认无需登录即可打开站点根地址后，将其公开 HTTPS 网址填入 AppGallery Connect 的隐私政策网址。更新政策时重新部署同一文件，并随应用重新打包。
+
+鸿蒙桌面图标资源在 `clients/harmony/AppScope/resources/base/media/`。`app.json5` 和入口 `EntryAbility.icon` 均引用 `app_layered_icon.json`；前景、背景源图均为 1024×1024 PNG，前景主体之外透明，背景纯色、不透明、不预裁圆角。DevEco 构建时会将两层处理为 HAP 内的 512×512 PNG；更新源图后重新打包，再用新包做上架自检。启动页、配对页及 Windows 图标生成使用 `app_icon.svg`。
 
 ## 鸿蒙签名与运行
 

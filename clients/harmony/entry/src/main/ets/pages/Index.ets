@@ -281,6 +281,13 @@ struct Index {
             .width('100%').constraintSize({ minHeight: 20 }).margin({ top: 20 }).padding({ left: 8, right: 8 })
         }.width('100%').constraintSize({ maxWidth: 440 }).padding({ left: 24, right: 24, top: 40, bottom: 32 })
       }.width('100%').layoutWeight(1).align(Alignment.Center)
+      Button('隐私政策').height(44).fontSize(14).fontColor('#245CDB').backgroundColor(Color.Transparent)
+        .onClick(() => {
+          const uiContext = this.getUIContext();
+          uiContext.getRouter().pushUrl({ url: 'pages/PrivacyPolicy' }).catch(() => {
+            uiContext.getPromptAction().showToast({ message: '暂时无法打开隐私政策' });
+          });
+        })
     } else {
       this.dashboard()
     }

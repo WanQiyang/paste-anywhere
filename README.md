@@ -23,5 +23,6 @@ Windows 默认在收到在线更新时自动写入系统剪贴板，启动/重�
 - `deploy/`、`scripts/`：部署与构建工具。
 - `build/`、`dist/`、`data/local/`：编译、分发、本地运行数据，不提交。
 - [协议](docs/protocol.md)：HTTP、WebSocket、数据生命周期。
+- [Privacy Policy (English)](docs/privacy-policy.md)
 - [验收清单](docs/validation.md)：当前功能的人工检查项。
 - [开发基线](PROJECT_PLAN.md)：功能约定与增量开发约束。

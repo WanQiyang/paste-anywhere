@@ -9,8 +9,7 @@ public partial class App : System.Windows.Application
 {
     protected override void OnStartup(StartupEventArgs e)
     {
-        var startInTray = StartupRegistration.IsStartupActivation() ||
-            e.Args.Contains(StartupRegistration.TrayArgument, StringComparer.OrdinalIgnoreCase);
+        var startInTray = StartupRegistration.StartInTray(e.Args);
         base.OnStartup(e);
         var window = new MainWindow();
         MainWindow = window;

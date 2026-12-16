@@ -7,7 +7,7 @@
 | 平台 | 版本 |
 | --- | --- |
 | 服务端 | Go 1.27.4，`GOTOOLCHAIN=local` |
-| Windows | .NET SDK 10.0.404，`net10.0-windows10.0.17763.0` |
+| Windows | .NET SDK 10.0.404；便携版 `net10.0-windows`，MSIX 使用 `-p:StoreBuild=true` 和 `net10.0-windows10.0.17763.0` |
 | 鸿蒙 | DevEco Studio 26.0.0.865（261.23567.138.36.2600865），HarmonyOS SDK 26.0.0.105，API 26 |
 | DevEco 内置工具 | Hvigor 6.26.9、OHPM 26.0.0.630、Node.js 24.14.1、JBR 25.0.2+1-329.117-nomod |
 

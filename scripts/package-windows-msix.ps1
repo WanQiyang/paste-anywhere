@@ -34,7 +34,7 @@ $arch = $Runtime.Substring(4)
 $name = "PasteAnywhere-$Version-$Runtime-store.msix"
 New-Item -ItemType Directory -Path $payload -Force | Out-Null
 try {
-    dotnet publish (Join-Path $project 'PasteAnywhere.csproj') -c Release -r $Runtime --self-contained true -p:Version=$Version -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false -o $payload
+    dotnet publish (Join-Path $project 'PasteAnywhere.csproj') -c Release -r $Runtime --self-contained true -p:StoreBuild=true -p:Version=$Version -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false -o $payload
     if ($LASTEXITCODE -ne 0) { throw 'Windows publish failed' }
 
     [xml]$manifest = Get-Content (Join-Path $root 'clients/windows/msix/AppxManifest.xml') -Raw

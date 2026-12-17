@@ -18,6 +18,8 @@
 | HarmonyOS NEXT | 需要 API 26。下载的未签名 HAP 需[自行签名](docs/development.md#鸿蒙真机调试)后安装 | 可从其他应用分享文本、单图或单个文件。前台实时同步，只有点击“复制”才写入系统剪贴板。可选配 [Push Kit](docs/deployment.md#push-kit可选) 接收通知。 |
 | iOS / iPadOS 17+ | 下载未签名 IPA，[自行签名](docs/release.md#ios-与-ipados)后安装 | 使用系统粘贴按钮或从其他应用分享上传。前台同步，主动复制文本或图片，文件可保存到“文件”应用。 |
 
+**LiveContainer**：先在 Paste Anywhere 中配对。从“文件”分享单个文件或从浏览器分享网页链接，选择 LiveContainer → Paste Anywhere。应用收到文件或链接后会直接上传。LiveContainer [不支持容器内应用的原生分享扩展](https://github.com/LiveContainer/LiveContainer/issues/1762#issuecomment-7213912856)，相册图片可复制后粘贴，或存到“文件”再分享。
+
 ## 管理内容
 
 - **预览**：主界面显示最近 5 条。Windows 可下载到本地，移动端可分享给其他应用。

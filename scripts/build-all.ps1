@@ -26,11 +26,13 @@ try {
     & "$PSScriptRoot/check-windows.ps1"
     & "$PSScriptRoot/check-harmony.ps1" -DevEcoHome $DevEcoHome
     & "$PSScriptRoot/package-server.ps1" -Version $Version
+    & "$PSScriptRoot/package-windows.ps1" -Version $windowsVersion
     & "$PSScriptRoot/package-windows.ps1" -Version $windowsVersion -FrameworkDependent
     & "$PSScriptRoot/package-harmony.ps1" -DevEcoHome $DevEcoHome -BuildMode release
     foreach ($artifact in @(
         "paste-anywhere-$Version-linux-amd64.tar.gz"
         "PasteAnywhere-$windowsVersion-win-x64-framework-dependent.zip"
+        "PasteAnywhere-$windowsVersion-win-x64-standalone.zip"
         "PasteAnywhere-$Version-harmony-release-signed.hap"
         "PasteAnywhere-$Version-harmony-release-unsigned.hap"
     )) {

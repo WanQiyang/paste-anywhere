@@ -8,6 +8,7 @@ $packages = @(
     "paste-anywhere-$version-linux-amd64.tar.gz"
     "paste-anywhere-$version-linux-arm64.tar.gz"
     "PasteAnywhere-$windows-win-x64-standalone.zip"
+    "PasteAnywhere-$windows-win-x64-framework-dependent.zip"
     "PasteAnywhere-$version-harmony-release-unsigned.hap"
 )
 $output = New-Item -ItemType Directory release
@@ -27,5 +28,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Cannot read commit subject' }
 - 提交：$env:GITHUB_SHA — $subject
 - 构建时间：$(Get-Date -AsUTC -Format 'yyyy-MM-dd HH:mm:ss') UTC
 
-Windows 便携版包含运行时。HarmonyOS HAP 未签名，安装前需自行签名。
+Windows x64 便携版二选一：
+- **standalone**：自带运行时，解压即可运行。
+- **framework-dependent**：体积更小，需安装 .NET 10 Windows Desktop Runtime x64。
+
+HarmonyOS HAP 未签名，安装前需自行签名。
 "@ | Set-Content notes.md -Encoding utf8NoBOM

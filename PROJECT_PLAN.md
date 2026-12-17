@@ -69,7 +69,7 @@
 
 ## 工程与发布
 
-- [GitHub 自动发布](docs/release.md#github-自动发布)：`master` 推送或手动运行更新 `nightly` 预发布版，`v*` 标签创建独立正式版。三端测试、构建和校验通过后发布 Linux amd64/arm64 部署包、Windows x64 自包含便携 ZIP、鸿蒙未签名 Release HAP 及 SHA-256。鸿蒙工具链从 `harmony-sdk` 私有仓库的 Release 下载分卷并校验，CI 不使用签名配置。
+- [GitHub 自动发布](docs/release.md#github-自动发布)：`master` 推送或手动运行更新 `nightly` 预发布版，`v*` 标签创建独立正式版。三端测试、构建和校验通过后发布 Linux amd64/arm64 部署包、Windows x64 便携 ZIP（自带运行时和依赖系统运行时两种）、鸿蒙未签名 Release HAP 及 SHA-256。鸿蒙工具链从 `harmony-sdk` 私有仓库的 Release 下载分卷并校验，CI 不使用签名配置。
 
 - [开发与联调](docs/development.md) · [验收清单](docs/validation.md) · [打包与上架](docs/release.md)。Windows 版本以 `clients/windows/VERSION` 为准。服务端和鸿蒙使用根目录 `VERSION`，发布时同步鸿蒙包版本并递增 `versionCode`。全量构建先检查仓库，再打包并逐项核验预期产物和校验文件。
 - 仓库不保存签名配置、私钥、个人路径或运行数据。公共鸿蒙配置不引用签名。Docker 镜像包含 HTTPS 根证书，推送密钥只读挂载，权限见[部署说明](docs/deployment.md)。

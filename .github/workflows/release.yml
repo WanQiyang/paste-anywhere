@@ -63,10 +63,11 @@ jobs:
       - run: |
           ./scripts/check-windows.ps1
           ./scripts/package-windows.ps1
+          ./scripts/package-windows.ps1 -FrameworkDependent
       - uses: actions/upload-artifact@v4
         with:
           name: packages-windows
-          path: dist/*-win-x64-standalone.zip*
+          path: dist/*-win-x64-*.zip*
           if-no-files-found: error
           retention-days: 2
 

@@ -6,7 +6,7 @@
 
 推送 `master` 或在 **Actions → Release → Run workflow** 选择 `master`，更新 [nightly 预发布版](https://github.com/WanQiyang/paste-anywhere/releases/tag/nightly)。文件名固定，版本、提交和 UTC 构建时间见发布说明。推送 `v*` 标签（例如 `git push origin v1.2.0`）会为该标签新建正式 Release，文件名使用各端版本号，已有正式版不会被覆盖。标签需预先在目标提交上创建。
 
-仓库检查通过后，三端并行测试、构建。发布任务核验 Linux amd64 和 arm64 部署包、Windows x64 自包含便携 ZIP、鸿蒙未签名 Release HAP 及各自的 SHA-256。任一构建或校验失败均不发布。`nightly` 标签需要允许 Actions 更新，正式标签可单独保护。
+仓库检查通过后，三端并行测试、构建。发布任务核验 Linux amd64 和 arm64 部署包、Windows x64 的 `standalone` 和 `framework-dependent` 两种便携 ZIP、鸿蒙未签名 Release HAP 及各自的 SHA-256。任一构建或校验失败均不发布。`nightly` 标签需要允许 Actions 更新，正式标签可单独保护。
 
 ### 鸿蒙工具链
 
@@ -24,17 +24,18 @@
 
 1. 单独发布 Windows 时只更新 `clients/windows/VERSION`，运行下方对应的单独打包命令。发布服务端和鸿蒙时更新根目录 `VERSION`、`clients/harmony/AppScope/app.json5` 的 `versionName` 以及 `clients/harmony/` 和 `entry/` 下两个 `oh-package.json5` 的 `version`，递增 `versionCode`。
 2. 配置鸿蒙本机签名，按[验收清单](validation.md)验证目标平台。证书、Profile、服务账号私钥和运行数据仅放在忽略目录或仓库外。
-3. 需要保留的旧包先移出 `dist/`。运行 `./scripts/build-all.ps1`，脚本先检查仓库和版本，再清空 `build/`、`dist/`，执行三端检查、打包并核对四个文件的 SHA-256。
+3. 需要保留的旧包先移出 `dist/`。运行 `./scripts/build-all.ps1`，脚本先检查仓库和版本，再清空 `build/`、`dist/`，执行三端检查、打包并核对五个文件的 SHA-256。
 
 ### 分发包
 
 | 单独打包命令 | `dist/` 产物 |
 | --- | --- |
 | `./scripts/package-server.ps1` | Linux amd64 `.tar.gz`，含预编译程序、Compose 配置和部署说明 |
-| `./scripts/package-windows.ps1 -FrameworkDependent` | Windows x64 ZIP，需 .NET 10 Windows Desktop Runtime |
+| `./scripts/package-windows.ps1` | Windows x64 `standalone` ZIP，自带运行时 |
+| `./scripts/package-windows.ps1 -FrameworkDependent` | Windows x64 `framework-dependent` ZIP，需 .NET 10 Windows Desktop Runtime x64 |
 | `./scripts/package-harmony.ps1` | Release `*-signed.hap` 和 `*-unsigned.hap` |
 
-每个包附带同名 `.sha256` 文件。Windows 省略 `-FrameworkDependent` 可打包运行时。构建 ARM64 时，Windows 用 `-Runtime win-arm64`，服务端用 `-Architecture arm64`。
+每个包附带同名 `.sha256` 文件。构建 ARM64 时，Windows 用 `-Runtime win-arm64`，服务端用 `-Architecture arm64`。
 
 GitHub Release 分发未签名 HAP，下载者自行签名。签名 HAP 仅供证书和 Profile 允许的设备安装。只需未签名包时运行 `./scripts/package-harmony.ps1 -UnsignedOnly`，输出到 `dist/`。
 

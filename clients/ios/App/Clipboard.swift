@@ -142,6 +142,29 @@ import SwiftUI
         }
     }
 
+    func open(_ url: URL) {
+        guard let current = account else { return show("请先配对，再重新分享") }
+        guard !busy else { return show("操作进行中，请稍后重新分享") }
+        selection = nil
+        busy = true
+        // An external open can cold-start the app before the WebSocket is ready.
+        Task {
+            defer { busy = false }
+            do {
+                let payload = try await Payload.open(url)
+                try await upload(payload, for: current)
+            } catch { handle(error, for: current) }
+        }
+    }
+
+    private func upload(_ payload: Payload, for current: Account) async throws {
+        guard account?.auth.token == current.auth.token else { return }
+        try await current.api.send("entries", "POST", payload: payload)
+        guard account?.auth.token == current.auth.token else { return }
+        show("已上传")
+        await refresh()
+    }
+
     enum Action { case paste([NSItemProvider]), transfer(String, String), logout, clear }
     func perform(_ action: Action) async {
         guard let current = account, !busy else { return }
@@ -158,8 +181,8 @@ import SwiftUI
                 return
             case .paste(let providers):
                 let payload = try await Payload.read(providers)
-                guard account?.auth.token == current.auth.token else { return }
-                try await current.api.send("entries", "POST", payload: payload)
+                try await upload(payload, for: current)
+                return
             case .transfer(let id, let user):
                 guard entries.contains(where: { $0.id == id }) else { return }
                 try await current.api.send("transfers", "POST", json: ["entryId": id, "userId": user])
@@ -169,11 +192,7 @@ import SwiftUI
                 clear(through: try JSONDecoder().decode(Event.self, from: data))
             }
             guard account?.auth.token == current.auth.token else { return }
-            switch action {
-            case .paste: show("已上传")
-            case .transfer: show("已发送")
-            default: show("已清空")
-            }
+            if case .transfer = action { show("已发送") } else { show("已清空") }
             await refresh()
         } catch { handle(error, for: current) }
     }

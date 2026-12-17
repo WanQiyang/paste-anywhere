@@ -8,6 +8,10 @@ import UniformTypeIdentifiers
     var body: some Scene {
         WindowGroup {
             RootView(model: clipboard)
+                .onOpenURL { clipboard.open($0) }
+                .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                    if let url = activity.webpageURL { clipboard.open(url) }
+                }
                 .task(id: phase == .background ? nil : clipboard.account?.auth.token) {
                     guard phase != .background, clipboard.account != nil else { return }
                     async let events: Void = clipboard.listen()
@@ -24,18 +28,23 @@ import UniformTypeIdentifiers
 struct RootView: View {
     @Bindable var model: Clipboard
     var body: some View {
-        ScrollView {
-            VStack(spacing: 32) {
-                if let account = model.account {
-                    Dashboard(model: model, account: account)
-                } else {
-                    Pairing(model: model)
+        VStack(spacing: 4) {
+            GeometryReader { viewport in
+                ScrollView {
+                    if let account = model.account {
+                        Dashboard(model: model, account: account, height: viewport.size.height)
+                            .padding(.horizontal, 24).frame(maxWidth: 520).frame(maxWidth: .infinity)
+                    } else {
+                        Pairing(model: model).padding(.horizontal, 24).padding(.vertical, 40)
+                            .frame(maxWidth: 440).frame(maxWidth: .infinity, minHeight: viewport.size.height)
+                    }
                 }
-                Text("Paste Anywhere · v" + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))
-                    .font(.caption).foregroundStyle(.secondary)
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .frame(maxWidth: 520).padding(.horizontal, 22).padding(.vertical, 40)
-            .frame(maxWidth: .infinity)
+            if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                Text("v\(version)").font(.system(size: 11)).foregroundStyle(.secondary)
+                    .frame(height: 16).padding(.bottom, 28)
+            }
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .overlay(alignment: .bottom) {
@@ -58,9 +67,9 @@ private struct Pairing: View {
 
     var body: some View {
         let fields = [address, device, code].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        VStack(spacing: 18) {
-            Image("app-icon").resizable().frame(width: 72, height: 72)
-            Text("Paste Anywhere").font(.largeTitle.bold()).padding(.bottom, 24)
+        VStack(spacing: 20) {
+            Image("app-icon").resizable().frame(width: 64, height: 64)
+            Text("Paste Anywhere").font(.system(size: 32, weight: .medium)).padding(.bottom, 28)
             VStack(alignment: .leading, spacing: 10) {
                 Text("服务器地址")
                 TextField("https://clip.example.com", text: $address).keyboardType(.URL)
@@ -68,14 +77,15 @@ private struct Pairing: View {
                 TextField("英文字母或数字", text: $device).keyboardType(.asciiCapable)
                 Text("配对码").padding(.top, 8)
                 SecureField("8 位配对码", text: $code).keyboardType(.asciiCapable)
+                Button {
+                    Task { await model.pair(fields[0], device: fields[1], code: fields[2]) }
+                } label: {
+                    Text(model.busy ? "配对中…" : "配对").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).disabled(fields.contains("")).padding(.top, 20)
             }
             .textInputAutocapitalization(.never).autocorrectionDisabled().textFieldStyle(.roundedBorder)
-            Button {
-                Task { await model.pair(fields[0], device: fields[1], code: fields[2]) }
-            } label: {
-                Text(model.busy ? "配对中…" : "配对").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent).disabled(fields.contains(""))
+            .font(.system(size: 15)).padding(26).panel(radius: 20)
         }
         .controlSize(.large).disabled(model.busy).frame(maxWidth: 380)
     }
@@ -84,67 +94,109 @@ private struct Pairing: View {
 private struct Dashboard: View {
     let model: Clipboard
     let account: Account
+    let height: CGFloat
     @State private var confirmLogout = false
     @State private var confirmClear = false
 
+    private func fit(_ compact: CGFloat, _ regular: CGFloat) -> CGFloat {
+        compact + (regular - compact) * min(1, max(0, (height - 628) / 100))
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Circle().fill(model.connected ? Color.green : .red).frame(width: 10, height: 10)
-                Text(account.auth.label).font(.title3.bold()).lineLimit(1).truncationMode(.middle)
-                if model.connected, let count = model.users.first(where: { $0.id == account.auth.user.id })?.onlineDevices {
-                    Text("(\(count) 台在线)").font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 11) {
+                    Text("Paste Anywhere").font(.system(size: 26, weight: .medium)).lineLimit(1).minimumScaleFactor(0.75)
+                    HStack(spacing: 8) {
+                        Circle().fill(model.connected ? Color.green : .red).frame(width: 8, height: 8)
+                            .accessibilityLabel(model.connected ? "已连接" : "未连接")
+                        Text(account.auth.label).lineLimit(1).truncationMode(.middle)
+                        if model.connected, let count = model.users.first(where: { $0.id == account.auth.user.id })?.onlineDevices {
+                            Text("(\(count) 台在线)").fixedSize()
+                        }
+                    }.font(.system(size: 13)).foregroundStyle(.secondary)
                 }
-                Spacer()
-                Button("登出") { confirmLogout = true }.disabled(model.busy)
+                Spacer(minLength: 0)
+                Button { confirmLogout = true } label: {
+                    Image(systemName: "rectangle.portrait.and.arrow.right").font(.title3).frame(width: 40, height: 40)
+                }.accessibilityLabel("登出").tint(.secondary).disabled(model.busy)
                     .alert("确定登出当前设备？", isPresented: $confirmLogout) {
                         Button("取消", role: .cancel) {}
                         Button("登出", role: .destructive) { Task { await model.perform(.logout) } }
                     }
             }
-            Text("信任域").font(.headline).padding(.top, 12)
+            Text("信任域").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                .padding(.top, fit(16, 24)).padding(.bottom, 12)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
+                HStack(spacing: 8) {
                     ForEach(model.users) { user in
                         UserCard(model: model, user: user)
+                            .frame(width: fit(76, 86), height: fit(76, 86))
                     }
                 }
-            }.frame(height: 54)
-            HStack {
-                Text("在线剪贴板").font(.headline)
+            }.frame(height: fit(76, 86)).padding(13).panel(radius: 18)
+            HStack(spacing: 8) {
+                Text("在线剪贴板").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
                 Spacer()
                 PasteControl { providers in Task { await model.perform(.paste(providers)) } }
                     .frame(width: 80, height: 36)
                 Button { confirmClear = true } label: {
-                    Text("清空").font(.system(size: 14)).foregroundStyle(.white).frame(width: 80, height: 36)
-                        .background(.red, in: RoundedRectangle(cornerRadius: 7))
+                    Text("清空").font(.system(size: 14)).foregroundStyle(.red).frame(width: 80, height: 36)
+                        .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 7))
                 }.disabled(model.entries.isEmpty)
                     .opacity(model.entries.isEmpty ? 0.45 : 1)
                     .alert("确定清空在线剪贴板？", isPresented: $confirmClear) {
                         Button("取消", role: .cancel) {}
                         Button("清空", role: .destructive) { Task { await model.perform(.clear) } }
                     }
-            }.disabled(!model.available).opacity(model.available ? 1 : 0.55).padding(.top, 14)
-            ForEach(0..<5, id: \.self) { index in
-                Group {
-                    if index < model.entries.count {
-                        let entry = model.entries[index]
-                        Button { model.selection = entry } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(entry.summary).lineLimit(1).truncationMode(entry.kind == .file ? .middle : .tail)
-                                HStack {
-                                    Text(bytes(entry.size))
-                                    Spacer()
-                                    Text(entry.date, format: .dateTime.month().day().hour().minute().second())
-                                }.font(.caption).foregroundStyle(.secondary)
-                            }.padding(.horizontal).frame(minHeight: 66).contentShape(Rectangle())
-                        }.buttonStyle(.plain).draggable(model.dragKey + ":" + entry.id)
-                    } else {
-                        Color.clear.frame(height: 66)
-                    }
-                }.background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+            }.disabled(!model.available).opacity(model.available ? 1 : 0.55)
+                .padding(.top, fit(18, 28)).padding(.bottom, 12)
+            VStack(spacing: 9) {
+                ForEach(0..<5, id: \.self) { index in
+                    slot(index)
+                }
             }
+        }.padding(.top, fit(40, 64)).padding(.bottom, 12)
+    }
+
+    @ViewBuilder private func slot(_ index: Int) -> some View {
+        let entry = index < model.entries.count ? model.entries[index] : nil
+        let card = HStack(spacing: 12) {
+            Text("0\(index + 1)").font(.system(size: 11)).foregroundStyle(.tertiary).frame(width: 20)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(entry?.summary ?? "暂无内容").font(.system(size: 14)).lineLimit(1)
+                    .truncationMode(entry?.kind == .file ? .middle : .tail)
+                if let entry {
+                    HStack {
+                        Text(bytes(entry.size))
+                        Spacer()
+                        Text(Self.time.string(from: entry.date))
+                    }.font(.system(size: 10)).foregroundStyle(.secondary)
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(.horizontal, 16).frame(height: fit(54, 62)).panel(radius: 12).contentShape(Rectangle())
+        if let entry {
+            Button { model.selection = entry } label: { card }
+                .buttonStyle(.plain).disabled(model.busy).draggable(model.dragKey + ":" + entry.id)
+        } else {
+            card.opacity(0.6)
+        }
+    }
+
+    private static let time: DateFormatter = {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "MM/dd HH:mm"
+        return format
+    }()
+}
+
+private extension View {
+    func panel(radius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius)
+        return background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
+            .overlay(shape.strokeBorder(.secondary.opacity(0.15)))
     }
 }
 
@@ -153,13 +205,16 @@ private struct UserCard: View {
     let user: Identity
     @State private var targeted = false
     var body: some View {
-        HStack {
-            Circle().fill((user.onlineDevices ?? 0) > 0 ? Color.green : .gray).frame(width: 8, height: 8)
-            Text(user.name).lineLimit(1).truncationMode(.middle)
+        let own = user.id == model.account?.auth.user.id
+        VStack(spacing: 6) {
+            Text(user.name.prefix(1).uppercased()).font(.system(size: 27, weight: .medium)).accessibilityHidden(true)
+            Text(user.name).font(.system(size: 11)).lineLimit(1)
         }
-        .padding(.horizontal).frame(maxWidth: 200, minHeight: 48)
-        .background(targeted ? Color.blue.opacity(0.25) : Color(uiColor: .secondarySystemGroupedBackground),
+        .padding(8).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .foregroundStyle(own ? Color.accentColor : .secondary)
+        .background(targeted || own ? Color.blue.opacity(targeted ? 0.22 : 0.09) : Color(uiColor: .systemGroupedBackground),
                     in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.blue.opacity(targeted ? 1 : own ? 0.15 : 0), lineWidth: targeted ? 2 : 1))
         .dropDestination(for: String.self) { items, _ in
             let prefix = model.dragKey + ":"
             guard model.available, items.count == 1, let value = items.first, value.hasPrefix(prefix) else { return false }
@@ -185,6 +240,8 @@ private struct PasteControl: UIViewRepresentable {
     func makeUIView(context: Context) -> UIPasteControl {
         let config = UIPasteControl.Configuration()
         config.displayMode = .labelOnly
+        config.baseForegroundColor = .systemBlue
+        config.baseBackgroundColor = .tertiarySystemFill
         config.cornerStyle = .medium
         let control = UIPasteControl(configuration: config)
         control.target = context.coordinator

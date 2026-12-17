@@ -15,9 +15,31 @@ struct Payload {
         return Self(bytes: try JSONEncoder().encode(["text": value]), mime: "application/json")
     }
 
+    static func open(_ url: URL) async throws -> Self {
+        if url.isFileURL {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            var error: NSError?
+            var result: Result<Self, Error>?
+            NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &error) { readable in
+                result = Result { try snapshot(readable, name: url.lastPathComponent) }
+            }
+            if let error { throw error }
+            guard let result else { throw Failure(message: "无法读取文件") }
+            return try result.get()
+        }
+        guard let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = url.host, !host.isEmpty else { throw Failure(message: "不支持此链接") }
+        return try text(url.absoluteString)
+    }
+
     static func file(_ url: URL, name: String? = nil) throws -> Self {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        return try snapshot(url, name: name)
+    }
+
+    private static func snapshot(_ url: URL, name: String?) throws -> Self {
         let info = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
         guard info.isRegularFile == true else { throw Failure(message: "请选择一个普通文件") }
         guard (info.fileSize ?? 0) <= limit else { throw tooLarge }

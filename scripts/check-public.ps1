@@ -17,6 +17,8 @@ try {
     # Inspect the staged snapshot too: cleaning only the working tree is not enough.
     $stagedHits = @(git grep --cached -I -l -E '"(storePassword|keyPassword|private_key|client_secret)"[[:space:]]*:[[:space:]]*"[^"[:space:]]+|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----' -- 2>$null)
     if ($LASTEXITCODE -gt 1) { throw 'Cannot inspect Git index' }
+    # git grep returns 1 for no matches; GitHub's pwsh wrapper propagates it.
+    if ($LASTEXITCODE -eq 1) { $global:LASTEXITCODE = 0 }
     foreach ($file in $stagedHits) { $issues.Add("Potential secret in Git index: $file (value redacted)") }
     $profile = Get-Content clients/harmony/build-profile.json5 -Raw | ConvertFrom-Json
     if ($profile.app.signingConfigs.Count -ne 0 -or @($profile.app.products | Where-Object signingConfig).Count -ne 0) {

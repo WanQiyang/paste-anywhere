@@ -30,6 +30,8 @@ dist/
 huawei-push*.json
 *.hap
 *.app
+*.ipa
+clients/ios/*.xcodeproj/
 *.msix
 .env
 .env.*

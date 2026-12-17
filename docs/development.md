@@ -1,6 +1,6 @@
 # 开发与联调
 
-在 Windows x64 上使用 PowerShell 7，以下命令从仓库根目录运行。`server/` 是 Go 服务端，`clients/windows/` 和 `clients/harmony/` 分别是 WPF 和 ArkUI 客户端。
+以下命令从仓库根目录运行。`server/` 是 Go 服务端，`clients/windows/`、`clients/harmony/` 和 `clients/ios/` 分别是 WPF、ArkUI 和 SwiftUI 客户端。除 iOS 构建外使用 Windows x64 和 PowerShell 7。
 
 ## 工具链
 
@@ -9,6 +9,7 @@
 | 服务端 | Go 1.27.4，`GOTOOLCHAIN=local` |
 | Windows | .NET SDK 10.0.404；便携版 `net10.0-windows`，MSIX 使用 `-p:StoreBuild=true` 和 `net10.0-windows10.0.17763.0` |
 | 鸿蒙 | DevEco Studio 26.0.0.865（261.23567.138.36.2600865），HarmonyOS SDK 26.0.0.105，API 26 |
+| iOS / iPadOS | GitHub Actions `macos-15`、Xcode、XcodeGen，最低系统 17.0 |
 | DevEco 内置工具 | Hvigor 6.26.9、OHPM 26.0.0.630、Node.js 24.14.1、JBR 25.0.2+1-329.117-nomod |
 
 DevEco 默认目录为 `C:\Program Files\Huawei\DevEco Studio`，可设置 `DEVECO_HOME` 或传入 `-DevEcoHome`。无需单独安装 Node.js 或 Visual Studio。
@@ -22,6 +23,7 @@ DevEco 默认目录为 `C:\Program Files\Huawei\DevEco Studio`，可设置 `DEVE
 | `./scripts/check-windows.ps1` | 客户端构建、设置、剪贴板快照、下载取消和缓存。使用隔离数据及本地 HTTP 服务，不修改系统剪贴板 |
 | `./scripts/check-harmony.ps1` | 用 DevEco Node.js 和模拟接口验证下载、缓存、会话、授权和推送登记 |
 | `./scripts/build-harmony.ps1 -BuildMode release` | 用 Hvigor 编译 ArkTS，生成未签名 HAP |
+| `bash scripts/package-ios.sh` | 在 macOS 上生成 Xcode 工程，编译真机 Release，校验主应用及扩展并打包未签名 IPA |
 
 修改 Go 代码后运行 `gofmt -w server`。涉及客户端交互或系统能力时，按[验收清单](validation.md)在目标设备上验证。版本、签名和发布渠道见[打包与上架](release.md)。
 
@@ -43,6 +45,10 @@ dotnet run --project clients/windows/PasteAnywhere/PasteAnywhere.csproj -c Relea
 ```
 
 服务器地址填 `http://127.0.0.1:18080`。用同一配对码和不同设备名验证同步，再用另一账号验证转发。`user reset Alice` 会生成新码并撤销 Alice 的全部设备。每个数据库只启动一个服务进程。
+
+## iOS 调试
+
+macOS 安装 Xcode 和 `brew install xcodegen`，执行 `xcodegen generate --spec clients/ios/project.yml`，打开 `clients/ios/PasteAnywhere.xcodeproj`，选择 PasteAnywhere 方案。工程由 `project.yml` 生成，修改构建设置时更新源配置。模拟器可连接同一台 Mac 上的 `http://127.0.0.1:18080`；真机使用 HTTPS 和[共享钥匙串签名](release.md#ios-与-ipados)。
 
 ## 鸿蒙真机调试
 

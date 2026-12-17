@@ -1,6 +1,6 @@
 param(
     [ValidateSet('amd64', 'arm64')][string]$Architecture = 'amd64',
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = (Get-Content "$PSScriptRoot/../VERSION" -Raw).Trim()
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = (Get-Content "$PSScriptRoot/../server/VERSION" -Raw).Trim()
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/checksums.ps1"

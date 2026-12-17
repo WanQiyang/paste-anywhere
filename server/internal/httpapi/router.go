@@ -519,7 +519,7 @@ func (a *API) recordActivity(r *http.Request, id string) error {
 		host = ""
 	}
 	platform := r.Header.Get("X-Paste-Platform")
-	if platform != "Windows" && platform != "HarmonyOS" {
+	if platform != "Windows" && platform != "HarmonyOS" && platform != "iOS" {
 		platform = ""
 	}
 	version := r.Header.Get("X-Paste-Version")

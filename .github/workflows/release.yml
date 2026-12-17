@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   check:
-    if: github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/master' || (startsWith(github.ref, 'refs/tags/v') && github.event.created)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -19,6 +19,9 @@ jobs:
         run: |
           ./scripts/check-public.ps1
           $version = (Get-Content VERSION -Raw).Trim()
+          if ((Get-Content clients/ios/project.yml -Raw) -notmatch "(?m)^\s*MARKETING_VERSION: '$([regex]::Escape($version))'\s*$") {
+            throw 'iOS MARKETING_VERSION must match VERSION'
+          }
           $app = (Get-Content clients/harmony/AppScope/app.json5 -Raw | ConvertFrom-Json).app
           if ($app.versionName -ne $version) { throw 'HarmonyOS versionName must match VERSION' }
           foreach ($path in 'clients/harmony/oh-package.json5', 'clients/harmony/entry/oh-package.json5') {
@@ -99,8 +102,12 @@ jobs:
           if-no-files-found: error
           retention-days: 2
 
+  ios:
+    needs: check
+    uses: ./.github/workflows/ios.yml
+
   publish:
-    needs: [server, windows, harmony]
+    needs: [server, windows, harmony, ios]
     runs-on: ubuntu-latest
     concurrency: release-${{ github.ref }}
     permissions:

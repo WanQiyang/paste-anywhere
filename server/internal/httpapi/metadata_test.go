@@ -25,19 +25,19 @@ func TestDeviceMetadataAndProxyTrust(t *testing.T) {
 	}
 	api := New(s, 1024, 4096)
 	for _, tc := range []struct {
-		trust           bool
-		forwarded, want string
+		trust                     bool
+		forwarded, want, platform string
 	}{
-		{false, "203.0.113.10", "192.0.2.1"},
-		{true, "203.0.113.10", "203.0.113.10"},
-		{true, "not-an-ip", "192.0.2.1"},
+		{false, "203.0.113.10", "192.0.2.1", "Windows"},
+		{true, "203.0.113.10", "203.0.113.10", "iOS"},
+		{true, "not-an-ip", "192.0.2.1", "HarmonyOS"},
 	} {
 		api.TrustProxy = tc.trust
 		r := httptest.NewRequest("GET", "/v1/users", nil)
 		r.RemoteAddr = "192.0.2.1:4321"
 		r.Header.Set("Authorization", "Bearer "+token)
 		r.Header.Set("X-Real-IP", tc.forwarded)
-		r.Header.Set("X-Paste-Platform", "Windows")
+		r.Header.Set("X-Paste-Platform", tc.platform)
 		r.Header.Set("X-Paste-Version", "0.2.1")
 		w := httptest.NewRecorder()
 		api.Handler().ServeHTTP(w, r)
@@ -49,7 +49,7 @@ func TestDeviceMetadataAndProxyTrust(t *testing.T) {
 			t.Fatal("device metadata unavailable", err)
 		}
 		d := devices[0]
-		if d.IP != tc.want || d.Platform != "Windows" || d.Version != "0.2.1" || d.LastActive == 0 {
+		if d.IP != tc.want || d.Platform != tc.platform || d.Version != "0.2.1" || d.LastActive == 0 {
 			t.Fatalf("trust=%t: unexpected metadata %+v", tc.trust, d)
 		}
 	}

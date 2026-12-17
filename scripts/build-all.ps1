@@ -9,6 +9,7 @@ Push-Location $root
 try {
     & "$PSScriptRoot/check-public.ps1"
     $windowsVersion = (Get-Content clients/windows/VERSION -Raw).Trim()
+    $serverVersion = (Get-Content server/VERSION -Raw).Trim()
     $versions = @(
         (Get-Content VERSION -Raw).Trim()
         (Get-Content clients/harmony/AppScope/app.json5 -Raw | ConvertFrom-Json).app.versionName
@@ -25,12 +26,12 @@ try {
     & "$PSScriptRoot/check-server.ps1"
     & "$PSScriptRoot/check-windows.ps1"
     & "$PSScriptRoot/check-harmony.ps1" -DevEcoHome $DevEcoHome
-    & "$PSScriptRoot/package-server.ps1" -Version $Version
+    & "$PSScriptRoot/package-server.ps1" -Version $serverVersion
     & "$PSScriptRoot/package-windows.ps1" -Version $windowsVersion
     & "$PSScriptRoot/package-windows.ps1" -Version $windowsVersion -FrameworkDependent
     & "$PSScriptRoot/package-harmony.ps1" -DevEcoHome $DevEcoHome -BuildMode release
     foreach ($artifact in @(
-        "paste-anywhere-$Version-linux-amd64.tar.gz"
+        "paste-anywhere-$serverVersion-linux-amd64.tar.gz"
         "PasteAnywhere-$windowsVersion-win-x64-framework-dependent.zip"
         "PasteAnywhere-$windowsVersion-win-x64-standalone.zip"
         "PasteAnywhere-$Version-harmony-release-signed.hap"

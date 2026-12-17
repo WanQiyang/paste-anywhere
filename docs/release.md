@@ -4,9 +4,15 @@
 
 ## GitHub 自动发布
 
-推送 `master` 或在 **Actions → Release → Run workflow** 选择 `master`，更新 [nightly 预发布版](https://github.com/WanQiyang/paste-anywhere/releases/tag/nightly)。文件名固定，版本、提交和 UTC 构建时间见发布说明。推送 `v*` 标签（例如 `git push origin v1.2.0`）会为该标签新建正式 Release，文件名使用各端版本号，已有正式版不会被覆盖。标签需预先在目标提交上创建。
+推送 `master` 或在 **Actions → Release → Run workflow** 选择 `master`，更新 [nightly 预发布版](https://github.com/WanQiyang/paste-anywhere/releases/tag/nightly)。文件名固定，版本、提交和 UTC 构建时间见发布说明。首次推送 `v*` 标签（例如 `git push origin v1.2.0`）会为该标签新建正式 Release，文件名使用各端版本号。移动已有标签不会重新发布。标签需预先在目标提交上创建。
 
-仓库检查通过后，三端并行测试、构建。发布任务核验 Linux amd64 和 arm64 部署包、Windows x64 的 `standalone` 和 `framework-dependent` 两种便携 ZIP、鸿蒙未签名 Release HAP 及各自的 SHA-256。任一构建或校验失败均不发布。`nightly` 标签需要允许 Actions 更新，正式标签可单独保护。
+仓库检查通过后，服务端和各客户端并行构建。发布任务核验 Linux amd64 和 arm64 部署包、Windows x64 的 `standalone` 和 `framework-dependent` 两种便携 ZIP、鸿蒙未签名 Release HAP、iOS 未签名 Release IPA 及各自的 SHA-256。任一构建或校验失败均不发布。`nightly` 标签需要允许 Actions 更新，正式标签可单独保护。
+
+### iOS 与 iPadOS
+
+在 **Actions → iOS → Run workflow** 可单独构建，下载 `packages-ios` 中的 `PasteAnywhere-<版本>-ios-release-unsigned.ipa` 和校验文件。构建读取根目录 `VERSION`，无需 Apple 证书或 App Store Connect。完整发布复用此工作流。
+
+安装前用同一开发团队的证书与对应描述文件重签 `Payload/PasteAnywhere.app/PlugIns/Share.appex` 和主应用，先签扩展再签主应用。扩展的 Bundle ID 要以主应用 ID 加 `.` 开头。扩展的 `keychain-access-groups` 首项设为主应用的默认访问组，即 App ID Prefix 加 `.` 和重签后的主应用 Bundle ID；两份描述文件均需允许访问该组。未保留扩展或共享组时可在主应用粘贴上传，无法从其他应用直接分享上传。覆盖安装应保持标识和访问组一致。
 
 ### 鸿蒙工具链
 
@@ -22,9 +28,9 @@
 
 ### 发布前
 
-1. 单独发布 Windows 时只更新 `clients/windows/VERSION`，运行下方对应的单独打包命令。发布服务端和鸿蒙时更新根目录 `VERSION`、`clients/harmony/AppScope/app.json5` 的 `versionName` 以及 `clients/harmony/` 和 `entry/` 下两个 `oh-package.json5` 的 `version`，递增 `versionCode`。
+1. 服务端和 Windows 分别更新 `server/VERSION`、`clients/windows/VERSION`。移动端更新根目录 `VERSION`、`clients/harmony/AppScope/app.json5` 的 `versionName`、两个鸿蒙 `oh-package.json5` 的 `version` 和 `clients/ios/project.yml` 的 `MARKETING_VERSION`，递增鸿蒙 `versionCode`。
 2. 配置鸿蒙本机签名，按[验收清单](validation.md)验证目标平台。证书、Profile、服务账号私钥和运行数据仅放在忽略目录或仓库外。
-3. 需要保留的旧包先移出 `dist/`。运行 `./scripts/build-all.ps1`，脚本先检查仓库和版本，再清空 `build/`、`dist/`，执行三端检查、打包并核对五个文件的 SHA-256。
+3. 需要保留的旧包先移出 `dist/`。Windows 上运行 `./scripts/build-all.ps1`，脚本先检查仓库和版本，再清空 `build/`、`dist/`，检查并打包服务端、Windows 和鸿蒙，核对五个文件的 SHA-256。IPA 单独使用 macOS 构建。
 
 ### 分发包
 

@@ -39,6 +39,8 @@
 
 ## Windows
 
+- 同一用户在同一 Windows 登录会话内只运行一个实例。点击系统通知或再次打开应用时唤醒已有窗口，重复自启不弹窗。
+
 - 编译时区分发行方式，默认便携版不引入 WinRT；商店打包脚本传入 `StoreBuild=true`，启用 Windows SDK 和系统启动任务。
 
 - 默认窗口 480×780，卡片高 62。点击预览；按住 500 ms 或任一轴移动达到 `max(系统阈值, 8 DIP)` 时开始拖动。目标高亮，边缘滚动，松手或 Esc 恢复。关闭主窗口隐藏到托盘。确认框默认聚焦取消，确定使用危险按钮样式。
@@ -67,6 +69,6 @@
 
 ## 工程与发布
 
-- [开发与联调](docs/development.md) · [验收清单](docs/validation.md) · [打包与上架](docs/release.md)。版本以 `VERSION` 为准，发布时同步鸿蒙包版本并递增 `versionCode`。全量构建先检查仓库，再打包并逐项核验预期产物和校验文件。
+- [开发与联调](docs/development.md) · [验收清单](docs/validation.md) · [打包与上架](docs/release.md)。Windows 版本以 `clients/windows/VERSION` 为准。服务端和鸿蒙使用根目录 `VERSION`，发布时同步鸿蒙包版本并递增 `versionCode`。全量构建先检查仓库，再打包并逐项核验预期产物和校验文件。
 - 仓库不保存签名配置、私钥、个人路径或运行数据。公共鸿蒙配置不引用签名。Docker 镜像包含 HTTPS 根证书，推送密钥只读挂载，权限见[部署说明](docs/deployment.md)。
 - 商店包单独生成：MSIX 使用 Partner Center 身份，由 Microsoft Store 签名；鸿蒙 APP 使用本机 `release` 签名，输出至 `dist/`。

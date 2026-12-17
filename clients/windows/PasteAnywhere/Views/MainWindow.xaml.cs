@@ -84,6 +84,7 @@ public partial class MainWindow : Window
             trayIcon = new System.Drawing.Icon(stream, 32, 32);
         tray = new System.Windows.Forms.NotifyIcon { Icon = trayIcon, Text = "Paste Anywhere", Visible = true, ContextMenuStrip = menu };
         tray.DoubleClick += (_, _) => Dispatcher.Invoke(ShowWindow);
+        tray.BalloonTipClicked += (_, _) => Dispatcher.Invoke(ShowWindow);
         try { preferences = UserPreferences.Load(); }
         catch (Exception ex) { System.Diagnostics.Trace.TraceError("Loading preferences failed: {0}", ex); Status("无法读取本机设置"); }
         try
@@ -96,7 +97,13 @@ public partial class MainWindow : Window
         catch (Exception ex) { Status(ex.Message); }
     }
 
-    private void ShowWindow() { Show(); WindowState = WindowState.Normal; Activate(); }
+    internal void ShowWindow()
+    {
+        if (exiting) return;
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+    }
     private void Notify(string text)
     {
         try { tray?.ShowBalloonTip(5000, "Paste Anywhere", text, System.Windows.Forms.ToolTipIcon.Info); }

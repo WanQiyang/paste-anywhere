@@ -4,7 +4,7 @@
 
 ## 发布前
 
-1. 更新根目录 `VERSION`、`clients/harmony/AppScope/app.json5` 的 `versionName` 以及 `clients/harmony/` 和 `entry/` 下两个 `oh-package.json5` 的 `version`。递增 `versionCode`。
+1. 单独发布 Windows 时只更新 `clients/windows/VERSION`，运行下方对应的单独打包命令。发布服务端和鸿蒙时更新根目录 `VERSION`、`clients/harmony/AppScope/app.json5` 的 `versionName` 以及 `clients/harmony/` 和 `entry/` 下两个 `oh-package.json5` 的 `version`，递增 `versionCode`。
 2. 配置鸿蒙本机签名，按[验收清单](validation.md)验证目标平台。证书、Profile、服务账号私钥和运行数据仅放在忽略目录或仓库外。
 3. 需要保留的旧包先移出 `dist/`。运行 `./scripts/build-all.ps1`，脚本先检查仓库和版本，再清空 `build/`、`dist/`，执行三端检查、打包并核对四个文件的 SHA-256。
 
@@ -33,7 +33,7 @@ GitHub Release 分发未签名 HAP，下载者自行签名。签名 HAP 仅供�
 | `-PublisherDisplayName` | 发布者显示名称 |
 | `-DisplayName` | 已保留的应用名，默认 `Paste Anywhere` |
 
-脚本从 Windows SDK 查找 `MakeAppx.exe`，也可用 `-MakeAppx` 指定。默认 x64，ARM64 需另传 `-Runtime win-arm64`。包版本为 `VERSION` 加 `.0`。上传 `dist/*-store.msix`，由 Microsoft Store 签名。
+脚本从 Windows SDK 查找 `MakeAppx.exe`，也可用 `-MakeAppx` 指定。默认 x64，ARM64 需另传 `-Runtime win-arm64`。包版本为 `clients/windows/VERSION` 加 `.0`。上传 `dist/*-store.msix`，由 Microsoft Store 签名。
 
 ## 华为应用市场
 

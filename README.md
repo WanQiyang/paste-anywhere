@@ -6,6 +6,8 @@
 
 ## 开始使用
 
+下载：[正式版](https://github.com/WanQiyang/paste-anywhere/releases/latest) · [最新开发版（nightly）](https://github.com/WanQiyang/paste-anywhere/releases/tag/nightly)
+
 1. 按[部署说明](docs/deployment.md)启动服务，执行 `user create Alice` 获取配对码。已有账号可直接向管理员索取服务器地址和配对码。
 2. 安装客户端，填写服务器 HTTPS 地址、设备名和配对码。同一账号的设备共用配对码，设备名不能重复，只能用英文字母和数字。
 3. 复制文本、图片或一个文件，在客户端点击“粘贴”上传。在另一台设备上点击卡片，复制文本或图片，或下载文件。

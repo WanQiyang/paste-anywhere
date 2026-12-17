@@ -1,0 +1,138 @@
+name: Release
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - shell: pwsh
+        run: |
+          ./scripts/check-public.ps1
+          $version = (Get-Content VERSION -Raw).Trim()
+          $app = (Get-Content clients/harmony/AppScope/app.json5 -Raw | ConvertFrom-Json).app
+          if ($app.versionName -ne $version) { throw 'HarmonyOS versionName must match VERSION' }
+          foreach ($path in 'clients/harmony/oh-package.json5', 'clients/harmony/entry/oh-package.json5') {
+            if ((Get-Content $path -Raw | ConvertFrom-Json).version -ne $version) { throw "Version mismatch: $path" }
+          }
+
+  server:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: server/go.sum
+      - working-directory: server
+        env:
+          CGO_ENABLED: '0'
+          GOTOOLCHAIN: local
+        run: |
+          go vet ./...
+          go test ./...
+      - shell: pwsh
+        run: |
+          ./scripts/package-server.ps1
+          ./scripts/package-server.ps1 -Architecture arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-server
+          path: dist/*.tar.gz*
+          if-no-files-found: error
+          retention-days: 2
+
+  windows:
+    needs: check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.404'
+      - run: |
+          ./scripts/check-windows.ps1
+          ./scripts/package-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-windows
+          path: dist/*-win-x64-standalone.zip*
+          if-no-files-found: error
+          retention-days: 2
+
+  harmony:
+    needs: check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Download private DevEco tools
+        env:
+          GH_TOKEN: ${{ secrets.HARMONY_SDK_TOKEN }}
+        run: |
+          if (!$env:GH_TOKEN) { throw 'Configure HARMONY_SDK_TOKEN as described in docs/release.md' }
+          gh release download 26.0.0.865 -R WanQiyang/harmony-sdk -p 'deveco.tar.gz.*' -D "$env:RUNNER_TEMP/parts"
+          if ($LASTEXITCODE -ne 0) { throw 'DevEco download failed' }
+      - name: Verify and extract DevEco tools
+        run: |
+          ./scripts/install-harmony-tools.ps1 -Parts "$env:RUNNER_TEMP/parts" -Destination 'D:\DevEcoCI'
+          'DEVECO_HOME=D:\DevEcoCI' >> $env:GITHUB_ENV
+      - run: |
+          ./scripts/check-harmony.ps1
+          ./scripts/package-harmony.ps1 -UnsignedOnly
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-harmony
+          path: dist/*-harmony-release-unsigned.hap*
+          if-no-files-found: error
+          retention-days: 2
+
+  publish:
+    needs: [server, windows, harmony]
+    runs-on: ubuntu-latest
+    concurrency: release-${{ github.ref }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          merge-multiple: true
+          path: dist
+      - shell: pwsh
+        run: ./scripts/prepare-release.ps1
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ $GITHUB_REF_TYPE == tag ]]; then
+            gh release create "$GITHUB_REF_NAME" release/* --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
+            exit 0
+          fi
+          repo="repos/$GITHUB_REPOSITORY"
+          if [[ $(gh api "$repo/git/ref/heads/master" --jq .object.sha) != "$GITHUB_SHA" ]]; then
+            echo 'Skipping superseded master build.'
+            exit 0
+          fi
+          if gh release view nightly >/dev/null 2>&1; then
+            gh release upload nightly release/* --clobber
+            gh api -X PATCH "$repo/git/refs/tags/nightly" -f sha="$GITHUB_SHA" -F force=true --silent
+            gh release edit nightly --notes-file notes.md --prerelease --latest=false
+          else
+            gh release create nightly release/* --target "$GITHUB_SHA" --title Nightly --notes-file notes.md --prerelease --latest=false
+          fi

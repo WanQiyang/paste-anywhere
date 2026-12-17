@@ -2,13 +2,31 @@
 
 在仓库根目录使用 PowerShell 7。工具版本、检查命令和鸿蒙本机签名配置见[开发指南](development.md)。
 
-## 发布前
+## GitHub 自动发布
+
+推送 `master` 或在 **Actions → Release → Run workflow** 选择 `master`，更新 [nightly 预发布版](https://github.com/WanQiyang/paste-anywhere/releases/tag/nightly)。文件名固定，版本、提交和 UTC 构建时间见发布说明。推送 `v*` 标签（例如 `git push origin v1.2.0`）会为该标签新建正式 Release，文件名使用各端版本号，已有正式版不会被覆盖。标签需预先在目标提交上创建。
+
+仓库检查通过后，三端并行测试、构建。发布任务核验 Linux amd64 和 arm64 部署包、Windows x64 自包含便携 ZIP、鸿蒙未签名 Release HAP 及各自的 SHA-256。任一构建或校验失败均不发布。`nightly` 标签需要允许 Actions 更新，正式标签可单独保护。
+
+### 鸿蒙工具链
+
+工作流从私有仓库 `WanQiyang/harmony-sdk` 的 Release 下载 Windows 工具链分卷。首次使用或令牌过期时，在 GitHub 创建 fine-grained personal access token，仅选择 `harmony-sdk` 并授予 **Contents: Read-only**。在主仓库 **Settings → Secrets and variables → Actions → New repository secret** 保存为 `HARMONY_SDK_TOKEN`。只有下载步骤使用此令牌。主项目发布使用内置 `GITHUB_TOKEN`。
+
+更新工具链时，在 Windows 安装指定版本 DevEco Studio，使用有私有仓库写权限的本机 GitHub CLI（`gh auth login`）：
+
+1. 执行 `./scripts/export-harmony-tools.ps1` 导出 `build/ci/deveco-windows.tar.gz`，记录 SHA-256。脚本只读取安装目录中的构建工具。
+2. 执行 `./scripts/upload-harmony-tools.ps1 -Tag <工具链版本>`，脚本检查仓库可见性，将工具包分卷上传至草稿，完成后发布。中断时以同一工具包重跑，已发布版本需使用新标签。
+3. 同步更新 `.github/workflows/release.yml` 的下载标签、`scripts/install-harmony-tools.ps1` 的 SHA-256 及 `scripts/build-harmony.ps1` 的版本检查。工作流按文件名排序合并，在解压前验证完整哈希。工具包不进入共享缓存或主项目 Release。
+
+## 本机打包
+
+### 发布前
 
 1. 单独发布 Windows 时只更新 `clients/windows/VERSION`，运行下方对应的单独打包命令。发布服务端和鸿蒙时更新根目录 `VERSION`、`clients/harmony/AppScope/app.json5` 的 `versionName` 以及 `clients/harmony/` 和 `entry/` 下两个 `oh-package.json5` 的 `version`，递增 `versionCode`。
 2. 配置鸿蒙本机签名，按[验收清单](validation.md)验证目标平台。证书、Profile、服务账号私钥和运行数据仅放在忽略目录或仓库外。
 3. 需要保留的旧包先移出 `dist/`。运行 `./scripts/build-all.ps1`，脚本先检查仓库和版本，再清空 `build/`、`dist/`，执行三端检查、打包并核对四个文件的 SHA-256。
 
-## 分发包
+### 分发包
 
 | 单独打包命令 | `dist/` 产物 |
 | --- | --- |
@@ -18,7 +36,7 @@
 
 每个包附带同名 `.sha256` 文件。Windows 省略 `-FrameworkDependent` 可打包运行时。构建 ARM64 时，Windows 用 `-Runtime win-arm64`，服务端用 `-Architecture arm64`。
 
-GitHub Release 分发未签名 HAP，下载者自行签名。签名 HAP 仅供证书和 Profile 允许的设备安装。只需未签名构建时运行 `./scripts/build-harmony.ps1 -BuildMode release`，产物在 `build/harmony/release/`。
+GitHub Release 分发未签名 HAP，下载者自行签名。签名 HAP 仅供证书和 Profile 允许的设备安装。只需未签名包时运行 `./scripts/package-harmony.ps1 -UnsignedOnly`，输出到 `dist/`。
 
 `./scripts/clean-build.ps1` 清理中间文件，加 `-IncludeOutputs` 会同时删除 `build/` 和 `dist/`。
 

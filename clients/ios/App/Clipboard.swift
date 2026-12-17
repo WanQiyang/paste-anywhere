@@ -45,6 +45,11 @@ import SwiftUI
         do {
             let data = try await API(server: server).send("devices", "POST", json: ["invite": code, "deviceName": device])
             let auth = try JSONDecoder().decode(Credentials.self, from: data)
+            guard !auth.device.id.isEmpty, auth.device.name == device, !auth.user.id.isEmpty,
+                  auth.user.name.range(of: "^[A-Za-z0-9]{1,128}$", options: .regularExpression) != nil,
+                  auth.token.count == 64, auth.token.allSatisfy(\.isHexDigit) else {
+                throw Failure(message: "服务器返回数据不正确。")
+            }
             let paired = Account(server: server, auth: auth)
             do { try paired.save() } catch {
                 _ = try? await paired.api.send("devices/\(auth.label)", "DELETE")
@@ -52,7 +57,7 @@ import SwiftUI
             }
             account = paired
             message = ""
-        } catch { show(error.localizedDescription) }
+        } catch { show("配对失败：" + error.localizedDescription) }
     }
 
     private func reset() {
@@ -140,6 +145,9 @@ import SwiftUI
     enum Action { case paste([NSItemProvider]), transfer(String, String), logout, clear }
     func perform(_ action: Action) async {
         guard let current = account, !busy else { return }
+        if !connected {
+            guard case .logout = action else { return }
+        }
         busy = true
         defer { busy = false }
         do {

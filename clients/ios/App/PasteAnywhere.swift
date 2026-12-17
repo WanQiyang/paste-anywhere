@@ -115,10 +115,10 @@ private struct Dashboard: View {
                 Spacer()
                 PasteControl { providers in Task { await model.perform(.paste(providers)) } }
                     .frame(width: 80, height: 36)
-                Button("清空") { confirmClear = true }
-                    .font(.system(size: 14)).foregroundStyle(.white).frame(width: 80, height: 36)
-                    .background(.red, in: RoundedRectangle(cornerRadius: 7))
-                    .contentShape(Rectangle()).disabled(model.entries.isEmpty)
+                Button { confirmClear = true } label: {
+                    Text("清空").font(.system(size: 14)).foregroundStyle(.white).frame(width: 80, height: 36)
+                        .background(.red, in: RoundedRectangle(cornerRadius: 7))
+                }.disabled(model.entries.isEmpty)
                     .opacity(model.entries.isEmpty ? 0.45 : 1)
                     .alert("确定清空在线剪贴板？", isPresented: $confirmClear) {
                         Button("取消", role: .cancel) {}

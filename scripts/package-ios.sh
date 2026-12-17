@@ -16,7 +16,8 @@ ditto "$out/DerivedData/Build/Products/Release-iphoneos/PasteAnywhere.app" "$app
 for bundle in "$app" "$app/PlugIns/Share.appex"; do
   plutil -lint "$bundle/Info.plist"
   exe=$(plutil -extract CFBundleExecutable raw "$bundle/Info.plist")
-  lipo -verify_arch arm64 "$bundle/$exe"
+  [[ $(plutil -extract CFBundleShortVersionString raw "$bundle/Info.plist") == "$version" ]]
+  lipo "$bundle/$exe" -verify_arch arm64
   if codesign -dv "$bundle" 2>/dev/null; then echo "Unexpected signature: $bundle"; exit 1; fi
 done
 ditto -c -k --keepParent --norsrc "$out/Payload" "dist/$name"

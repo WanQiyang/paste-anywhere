@@ -53,18 +53,42 @@ struct Payload {
             }
         }
         let types = provider.registeredTypeIdentifiers.compactMap { UTType($0) }
-        if let type = types.first(where: { $0.conforms(to: .data) && !$0.conforms(to: .url) && !$0.conforms(to: .text) && !$0.conforms(to: .rtf) && !$0.conforms(to: .rtfd) }) {
+        let suggested = provider.suggestedName
+        let ext = ((suggested ?? "") as NSString).pathExtension
+        let fileType = types.first { type in
+            guard type.conforms(to: .data), !type.conforms(to: .url) else { return false }
+            if !ext.isEmpty, UTType(filenameExtension: ext) == type { return true }
+            return !type.conforms(to: .text) && !type.conforms(to: .rtfd) && type != .data && type != .image
+        }
+        if let type = fileType ?? types.first(where: { $0 == .data && types.count == 1 }) {
             // The temporary URL is only valid during this callback.
             return try await withCheckedThrowingContinuation { continuation in
                 provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, error in
                     continuation.resume(with: Result {
                         if let error { throw error }
                         guard let url else { throw Failure(message: "无法读取附件") }
-                        var name = provider.suggestedName ?? url.lastPathComponent
-                        if (name as NSString).pathExtension.isEmpty, let ext = type.preferredFilenameExtension {
-                            name += "." + ext
+                        var name = suggested ?? url.lastPathComponent
+                        if type == .png || type == .jpeg {
+                            return try file(url, name: type == .png ? "image.png" : "image.jpg")
+                        }
+                        if (name as NSString).pathExtension.isEmpty, type.conforms(to: .image), let suffix = type.preferredFilenameExtension {
+                            name += "." + suffix
                         }
                         return try file(url, name: name)
+                    })
+                }
+            }
+        }
+        if provider.canLoadObject(ofClass: UIImage.self) {
+            return try await withCheckedThrowingContinuation { continuation in
+                provider.loadObject(ofClass: UIImage.self) { value, error in
+                    continuation.resume(with: Result {
+                        if let error { throw error }
+                        guard let image = value as? UIImage, let data = image.pngData() else {
+                            throw Failure(message: "无法读取图片")
+                        }
+                        guard data.count <= limit else { throw tooLarge }
+                        return Self(bytes: data, mime: "image/png")
                     })
                 }
             }

@@ -330,7 +330,7 @@ struct Index {
         this.pairing()
       }
       Text(this.appVersion).fontSize(11).fontColor('#A1ACBC').height(16).width('100%')
-        .textAlign(TextAlign.Center).margin({ top: 4, bottom: 12 })
+        .textAlign(TextAlign.Center).margin({ top: 4, bottom: $r('app.float.navigation_clearance') })
     }.width('100%').height('100%').backgroundColor('#F4F6FA')
       .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
   }

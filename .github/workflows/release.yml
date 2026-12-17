@@ -104,7 +104,19 @@ jobs:
 
   ios:
     needs: check
-    uses: ./.github/workflows/ios.yml
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+      - run: brew install xcodegen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+      - run: bash scripts/package-ios.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-ios
+          path: dist/*-ios-release-unsigned.ipa*
+          if-no-files-found: error
+          retention-days: 2
 
   publish:
     needs: [server, windows, harmony, ios]

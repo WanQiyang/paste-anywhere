@@ -82,4 +82,4 @@
 
 - [开发与联调](docs/development.md) · [验收清单](docs/validation.md) · [打包与上架](docs/release.md)。服务端、Windows 分别使用 `server/VERSION` 和 `clients/windows/VERSION`。鸿蒙和 iOS 使用根目录 `VERSION`，发布时同步鸿蒙包版本并递增 `versionCode`。全量构建先检查仓库，再打包并逐项核验预期产物和校验文件。
 - 仓库不保存签名配置、私钥、个人路径或运行数据。公共鸿蒙配置不引用签名。Docker 镜像包含 HTTPS 根证书，推送密钥只读挂载，权限见[部署说明](docs/deployment.md)。
-- 商店包单独生成：MSIX 使用 Partner Center 身份，由 Microsoft Store 签名；鸿蒙 APP 使用本机 `release` 签名，输出至 `dist/`。
+- 服务端、Windows、鸿蒙和 iOS 在同一 `Release` 工作流内并行构建。日常本机 `dist/` 仅保留两个商店包及其 SHA-256：MSIX 使用 Partner Center 身份，由 Microsoft Store 签名；鸿蒙 APP 使用本机 `release` 签名。

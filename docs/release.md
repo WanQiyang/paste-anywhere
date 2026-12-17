@@ -10,7 +10,7 @@
 
 ### iOS 与 iPadOS
 
-在 **Actions → iOS → Run workflow** 可单独构建，下载 `packages-ios` 中的 `PasteAnywhere-<版本>-ios-release-unsigned.ipa` 和校验文件。构建读取根目录 `VERSION`，无需 Apple 证书或 App Store Connect。完整发布复用此工作流。
+`Release` 工作流的 `ios` 任务在 macOS 上构建 `PasteAnywhere-<版本>-ios-release-unsigned.ipa` 和校验文件，无需 Apple 证书或 App Store Connect。各端中间产物在 Actions 中保留 2 天，长期下载请使用 GitHub Releases。
 
 安装前用同一开发团队的证书与对应描述文件重签 `Payload/PasteAnywhere.app/PlugIns/Share.appex` 和主应用，先签扩展再签主应用。扩展的 Bundle ID 要以主应用 ID 加 `.` 开头。扩展的 `keychain-access-groups` 首项设为主应用的默认访问组，即 App ID Prefix 加 `.` 和重签后的主应用 Bundle ID；两份描述文件均需允许访问该组。未保留扩展或共享组时可在主应用粘贴上传，无法从其他应用直接分享上传。覆盖安装应保持标识和访问组一致。
 
@@ -40,6 +40,7 @@
 | `./scripts/package-windows.ps1` | Windows x64 `standalone` ZIP，自带运行时 |
 | `./scripts/package-windows.ps1 -FrameworkDependent` | Windows x64 `framework-dependent` ZIP，需 .NET 10 Windows Desktop Runtime x64 |
 | `./scripts/package-harmony.ps1` | Release `*-signed.hap` 和 `*-unsigned.hap` |
+| `bash scripts/package-ios.sh`（macOS） | Release `*-ios-release-unsigned.ipa`，适用于 iPhone 和 iPad |
 
 每个包附带同名 `.sha256` 文件。构建 ARM64 时，Windows 用 `-Runtime win-arm64`，服务端用 `-Architecture arm64`。
 
